@@ -244,6 +244,7 @@ a{color:inherit}
 .slab-label.foil-silver{--stripe:var(--silver)}
 .slab-label.foil-rainbow::after,.slab-label.foil-gold::after,.slab-label.foil-silver::after{content:none}
 .slab-name{font:700 1.15rem/1.1 var(--cond)}
+.slab-ja{display:block;margin-top:3px;font:500 .78rem/1.3 var(--sans);color:var(--ink-3);letter-spacing:0;text-transform:none}
 .slab-code{font:600 .85rem/1.2 var(--semi);color:var(--ink-2)}
 .slab-grade{grid-row:1 / span 2;grid-column:2;text-align:right;font:800 1.5rem/1 var(--cond)}
 .slab-grade small{display:block;font:600 .7rem/1.2 var(--sans);color:var(--ink-3)}
