@@ -5,7 +5,7 @@
 import {html, useState, useEffect, useMemo, useRef, Icon, Sleeve, money, moneyBig, signed, plural, cleanName, shortRarity, round2} from "../ui.js";
 import {useDb} from "../store.js";
 import {useProducts, products, priceOf, copyValue, rarityRank, decksFor} from "../data.js";
-import {checklistOf} from "./sets.js";
+import {checklistOf, ownedKeys, ownKey} from "./sets.js";
 import {pulledValue, against} from "./opening.js";
 import {ownedFor, deckName} from "./decks.js";
 import {back} from "../nav.js";
@@ -100,8 +100,8 @@ export function WrappedScreen({year}) {
   // (each checklist's progress: the cards in it you have)
   useEffect(() => {
     let live = true;
-    const have = new Set(store.items.filter(x => !x.stock && x.qty > 0).map(x => x.pid));
-    Promise.all(store.lists.map(l => checklistOf(l).then(cards => ({name: l.name, have: cards.filter(p => have.has(p.id)).length, total: cards.length})).catch(() => null)))
+    const have = ownedKeys(store.items);
+    Promise.all(store.lists.map(l => checklistOf(l).then(cards => ({name: l.name, have: cards.filter(p => have.has(ownKey(p))).length, total: cards.length})).catch(() => null)))
       .then(r => { if (live) setSets(r.filter(Boolean)); });
     return () => { live = false; };
   }, [store.lists, store.items]);

@@ -5,7 +5,7 @@
 import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, shortRarity, labelOf, toast, uid, round2, tcgplayerUrl} from "../ui.js";
 import {db, useDb, put, remove} from "../store.js";
 import {search, priceOf, products, productNow, useProducts, CONDITIONS, condFactor, editionsOf, bySet} from "../data.js";
-import {useChecklist} from "./sets.js";
+import {useChecklist, ownedKeys, ownKey} from "./sets.js";
 
 // a sealed product (a box, a pack, a bundle...), not a card
 export const isSealed = p => !!p && p.kind === "sealed" && p.tag !== "center";
@@ -153,14 +153,15 @@ function MissingFromSets({open, setOpen}) {
 function MissingOne({list, k, open, setOpen}) {
   const store = useDb();
   const cards = useChecklist(list);
-  const owned = useMemo(() => new Set(store.items.filter(x => !x.stock).map(x => x.pid)), [store.items]);
+  // (a foil pocket wants a foil copy: sets.js ownKey)
+  const owned = useMemo(() => ownedKeys(store.items), [store.items]);
   if (!cards) return null;
-  const need = cards.filter(p => !owned.has(p.id)).map(p => ({p, pr: priceOf(p)})).sort((a, b) => (a.pr?.m ?? 1e9) - (b.pr?.m ?? 1e9));
+  const need = cards.filter(p => !owned.has(ownKey(p))).map(p => ({p, pr: priceOf(p, p.foil ? "Foil" : p.foilTwin ? "Normal" : undefined)})).sort((a, b) => (a.pr?.m ?? 1e9) - (b.pr?.m ?? 1e9));
   if (!need.length) return null;
   return html`<${Group} k=${k} open=${open} onToggle=${setOpen} title=${list.name} sub=${plural(need.length, "card") + " · about " + moneyBig(worth(need))}>
-    <div class="rows">${need.map(({p, pr}) => html`<div class="row" key=${p.id}>
+    <div class="rows">${need.map(({p, pr}) => html`<div class="row" key=${(p.foil ? "f" : "") + p.id}>
       <a href=${"#/card/" + p.id} style="width:40px;display:block"><${Sleeve} p=${p}/></a>
-      <a href=${"#/card/" + p.id} style="text-decoration:none;min-width:0"><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${[p.number, labelOf(p)].filter(Boolean).join(" · ")}</div></a>
+      <a href=${"#/card/" + p.id} style="text-decoration:none;min-width:0"><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${[p.number, labelOf(p), p.foil ? "Foil" : ""].filter(Boolean).join(" · ")}</div></a>
       <span class="row-end"><div class="num">${money(pr && pr.m)}</div><a class="hint" href=${tcgplayerUrl(p)} target="_blank" rel="noopener">Buy</a></span></div>`)}</div></${Group}>`;
 }
 
