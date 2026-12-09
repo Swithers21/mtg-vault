@@ -173,7 +173,7 @@ function PcSection() {
     catch (e) { setCheck(e.badKey ? "PriceCharting didn't accept that key. Check it on your PriceCharting account page." : e.noKey ? "Type your key first." : "Couldn't reach PriceCharting just now. Try again."); }
   };
   return html`<section class="section-h"><h2>Graded prices (PriceCharting)</h2></section>
-    <p class="hint" style="margin-top:0">With your PriceCharting API key, MTG Vault shows what graded copies of your cards sell for (PSA 10, 9, BGS, CGC and SGC 10s, from eBay sales) and uses them for what's worth grading. The key is kept on this device only; type it on each of your devices.</p>
+    <p class="hint" style="margin-top:0">With your PriceCharting API key, MTG Vault shows what graded copies of your cards sell for (PSA 10, 9, BGS, CGC and SGC 10s, from eBay sales) and uses them for what's worth grading. The key is kept on this device only. If you've typed it into Card Vault on this device, MTG Vault uses that one; otherwise type it on each of your devices.</p>
     <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center">
       <input class="input" type=${show ? "text" : "password"} autocomplete="off" spellcheck="false" placeholder="Your PriceCharting API key" aria-label="PriceCharting API key" value=${key} onInput=${e => setKey(e.target.value)}/>
       <button class="btn btn-quiet" type="button" onClick=${() => setShow(!show)}>${show ? "Hide" : "Show"}</button></div>

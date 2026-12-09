@@ -8,9 +8,18 @@ import {db, put} from "./store.js";
 
 const KEY = "mtgv.pcKey", CACHE = "mtgv.pc", TTL = 864e5, MISS_TTL = 3 * 864e5, MAX = 3000;
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch (e) { return d; } };
+// (MTG Vault and Card Vault share the website, so the key you typed into Card Vault on this device is brought over, once:
+// after that each app keeps its own, and removing it here doesn't bring it back)
+const CARD_VAULT_KEY = "cvn.pcKey", COPIED = "mtgv.pcKeyCopied";
+try {
+  if (!localStorage.getItem(KEY) && !localStorage.getItem(COPIED)) {
+    const theirs = (localStorage.getItem(CARD_VAULT_KEY) || "").trim();
+    if (theirs) { localStorage.setItem(KEY, theirs); localStorage.setItem(COPIED, "1"); }
+  }
+} catch (e) { /* (storage off) */ }
 export const pcKeyNow = () => { try { return localStorage.getItem(KEY) || ""; } catch (e) { return ""; } };
 export function setPcKey(k) {
-  try { if (k) localStorage.setItem(KEY, k.trim()); else localStorage.removeItem(KEY); } catch (e) { /* (storage off) */ }
+  try { if (k) localStorage.setItem(KEY, k.trim()); else localStorage.removeItem(KEY); localStorage.setItem(COPIED, "1"); } catch (e) { /* (storage off) */ }
   status.bad = false;
   changed();
 }

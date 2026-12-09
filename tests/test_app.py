@@ -154,6 +154,21 @@ class App(unittest.TestCase):
         self.assertEqual(r["main"], [["Lightning Bolt", 4], ["Mountain", 20]])
         self.assertEqual(r["side"], [["Pyroblast", 3]])
 
+    def test_pricecharting_key_from_card_vault(self):
+        ctx = self.browser.new_context()
+        self.addCleanup(ctx.close)
+        page = ctx.new_page()
+        page.goto(self.url + "index.html?blank")
+        page.evaluate("localStorage.setItem('cvn.pcKey', 'abc123')")
+        page.goto(self.url)
+        page.wait_for_function("window.cvn && window.cvn.data.info.ready")
+        self.assertEqual(page.evaluate("localStorage.getItem('mtgv.pcKey')"), "abc123")
+        # (removed here: it stays removed, Card Vault's key or not)
+        page.evaluate("async () => (await import('./js/pricecharting.js')).setPcKey('')")
+        page.reload()
+        page.wait_for_function("window.cvn && window.cvn.data.info.ready")
+        self.assertIsNone(page.evaluate("localStorage.getItem('mtgv.pcKey')"))
+
     def test_market(self):
         page = self.open()
         page.evaluate("location.hash = '#/market/100'")
