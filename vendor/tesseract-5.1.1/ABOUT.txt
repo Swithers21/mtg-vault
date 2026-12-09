@@ -1,0 +1,4 @@
+Tesseract.js 5.1.1 (https://github.com/naptha/tesseract.js), its core 5.1.1 (https://github.com/naptha/tesseract.js-core)
+and Tesseract's English model, 4.0.0 best (integer) (https://github.com/tesseract-ocr/tessdata_best, via @tesseract.js-data/eng).
+All Apache License 2.0 (see the LICENSE files here). Card Vault uses them to read a card's code from the camera, on the
+device; they load the first time that's used.
