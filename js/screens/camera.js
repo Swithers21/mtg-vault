@@ -1,5 +1,6 @@
-// Point the camera at a card: line it up with the outline and tap the button; its code is read (cardread.js) and the
-// printings with that code come up to pick from (the rarity isn't in the code). Or choose a photo you've taken.
+// Point the camera at a card: line it up with the outline and tap the button; its set and number are read from the
+// bottom left corner (cardread.js) and the printings with that number come up to pick from (English and Japanese).
+// Or choose a photo you've taken.
 // Used to add a card, and at a card show for the stack (where it stays open for the next card).
 import {html, useState, useEffect, useRef, Icon, Sleeve, money, cleanName, labelOf} from "../ui.js";
 import {search, allCodes, priceOf} from "../data.js";
@@ -62,7 +63,7 @@ export function CameraSheet({title, onPick, onClose, keepOpen}) {
     const f = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!f) return;
-    try { read(onPhoto(await imageOf(f))); } catch (err) { setNote("That file isn't a picture Card Vault can open."); setPhase("none"); }
+    try { read(onPhoto(await imageOf(f))); } catch (err) { setNote("That file isn't a picture MTG Vault can open."); setPhase("none"); }
   };
   const pick = p => {
     onPick(p);
@@ -78,16 +79,16 @@ export function CameraSheet({title, onPick, onClose, keepOpen}) {
     <div class="cam-top"><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close the camera"><${Icon} name="close"/></button><h2>${title}</h2></div>
     <div class="cam-panel" aria-live="polite">
       ${shooting || phase === "nocam" ? html`
-        <p class="cam-hint">${note || (phase === "nocam" ? "" : "Fill the outline with the card, its code showing, and hold steady.")}</p>
+        <p class="cam-hint">${note || (phase === "nocam" ? "" : "Fill the outline with the card, the set and number in its bottom left corner showing, and hold steady.")}</p>
         <div class="cam-bar">
           <label class="btn cam-photo"><input type="file" accept="image/*" capture="environment" onChange=${photo}/>${phase === "nocam" ? "Take or choose a photo" : "A photo instead"}</label>
-          ${phase !== "nocam" ? html`<button class="cam-shutter" type="button" onClick=${snap} disabled=${phase !== "live"} aria-label="Read the card's code"></button>` : null}
+          ${phase !== "nocam" ? html`<button class="cam-shutter" type="button" onClick=${snap} disabled=${phase !== "live"} aria-label="Read the card's set and number"></button>` : null}
           <span class="cam-spacer"></span></div>` : null}
-      ${phase === "reading" ? html`<p class="cam-status" role="status"><b>Reading the code…</b>${ready ? null : html`<span>Getting the reader ready, the first time only.</span>`}</p>` : null}
-      ${phase === "none" ? html`<div class="cam-result"><b>Couldn't read a code${found ? ": " + found.code + " isn't a card" : ""}.</b>
+      ${phase === "reading" ? html`<p class="cam-status" role="status"><b>Reading the set and number…</b>${ready ? null : html`<span>Getting the reader ready, the first time only.</span>`}</p>` : null}
+      ${phase === "none" ? html`<div class="cam-result"><b>Couldn't read the set and number${found ? ": " + found.code + " isn't a card" : ""}.</b>
         <span>${note || "Fill the outline with the card, hold it flat and steady in good light, and try again."}</span>
         <div class="btn-row"><button class="btn btn-ink" type="button" onClick=${back}>Try again</button><button class="btn btn-quiet" type="button" onClick=${onClose}>Type it instead</button></div></div>` : null}
-      ${phase === "found" ? html`<div class="cam-result"><b class="num">${found.code}</b><span>${!found.sure ? "Couldn't be sure of the code. Is it one of these?" : found.items.length > 1 ? "Which one is it?" : "Is this it?"}</span>
+      ${phase === "found" ? html`<div class="cam-result"><b class="num">${found.code}</b><span>${!found.sure ? "Couldn't be sure of the number. Is it one of these?" : found.items.length > 1 ? "Which one is it?" : "Is this it?"}</span>
         <div class="rows cam-picks">${found.items.map(p => { const pr = priceOf(p); return html`<button type="button" class="row cam-pick" key=${p.id} onClick=${() => pick(p)}>
           <span class="cam-pick-pic"><${Sleeve} p=${p}/></span><span><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${found.sure ? labelOf(p) : String(p.number || "").toUpperCase() + " · " + labelOf(p)}</div></span>
           <span class="row-end num">${pr ? money(pr.m) : "–"}</span></button>`; })}</div>

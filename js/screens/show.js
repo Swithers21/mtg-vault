@@ -64,7 +64,7 @@ export function ShowScreen() {
       onClick=${() => setSetting("showPct", n)}>${n}%</button>`)}</div></div>
     <div class="search search-with-cam show-search"><${Icon} name="search"/>
       <input ref=${input} class="input" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-        placeholder="Card name or code, like CORI-EN001" aria-label="Find a card" value=${text} onInput=${e => setText(e.target.value)}/>
+        placeholder="Card name or number, like DSK 107" aria-label="Find a card" value=${text} onInput=${e => setText(e.target.value)}/>
       <button class="icon-btn search-cam" type="button" aria-label="Read a card's code with the camera" onClick=${() => setCam(true)}><${Icon} name="camera"/></button></div>
     ${text.trim() ? html`<div class="rows show-results">${res.length ? res.map(p => { const pr = priceOf(p); return html`<button type="button" class="row show-result" key=${p.id} onClick=${() => add(p)}>
         <span class="show-thumb"><${Sleeve} p=${p}/></span>
@@ -92,7 +92,7 @@ function StackLine({l, onChange, onDrop}) {
     <span class="show-line-main"><div class="row-title">${l.p ? cleanName(l.p.name) : "…"}</div>
       <div class="row-sub">${l.p ? [l.p.number || l.p.setCode, labelOf(l.p)].filter(Boolean).join(" · ") : ""}</div>
       <div class="show-line-controls">
-        ${eds.length > 1 ? html`<select class="input input-s" aria-label="Edition" value=${l.ed} onChange=${e => onChange({ed: e.target.value})}>${eds.map(e => html`<option value=${e}>${e}</option>`)}</select>` : null}
+        ${eds.length > 1 ? html`<select class="input input-s" aria-label="Finish" value=${l.ed} onChange=${e => onChange({ed: e.target.value})}>${eds.map(e => html`<option value=${e}>${e}</option>`)}</select>` : null}
         <select class="input input-s" aria-label="Condition" value=${l.cond} onChange=${e => onChange({cond: e.target.value})}>${CONDITIONS.map(([k, n]) => html`<option value=${k}>${k}</option>`)}</select>
         <div class="stepper stepper-s"><button type="button" aria-label="One fewer" onClick=${() => l.qty > 1 ? onChange({qty: l.qty - 1}) : onDrop()}>−</button><output aria-live="polite">${l.qty}</output>
           <button type="button" aria-label="One more" onClick=${() => onChange({qty: l.qty + 1})}>+</button></div></div></span>

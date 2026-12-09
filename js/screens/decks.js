@@ -1,10 +1,11 @@
-// Decks: real tournament deck lists of every format (decks.json: Format Library's and YGOPRODeck's, read each week),
-// held against your cards. Two views: every deck (a format's decks; or every format, to pick one) and what you can
-// build (the fewest cards away first, each deck type once). A deck's page: how much of it you have, what's missing and
-// what that costs, the whole list as cards, and the missing ones onto your want list in one go.
+// Decks: real tournament deck lists (decks.json: the top 8s of MTGO's Challenges and Melee's events over the last month,
+// read each night), and your own lists, pasted in (from Moxfield, Archidekt, Arena or MTGO; Commander too), held against
+// your cards. Three views: every tournament deck (a format's decks; or every format, to pick one), what you can build
+// (the fewest cards away first, each archetype once), and your decks. A deck's page: how much of it you have, what's
+// missing and what that costs, the whole list as cards, and the missing ones onto your want list in one go.
 import {html, useState, useEffect, useMemo, Icon, Sleeve, CardGrid, money, moneyBig, plural, cleanName, fmtDate, toast, uid, tcgplayerUrl} from "../ui.js";
-import {db, useDb, put} from "../store.js";
-import {decksFor, deckFor, decksWith, products, productNow, useDataInfo} from "../data.js";
+import {db, useDb, put, remove} from "../store.js";
+import {decksFor, deckFor, decksWith, listDeck, products, productNow, useDataInfo} from "../data.js";
 import {back, go} from "../nav.js";
 
 // ---------- what counts: your copies of a card, any printing (graded ones stay in their slabs: not counted) ----------
@@ -38,39 +39,32 @@ function useDeckList(withStock) {
 }
 
 // ---------- words ----------
-const TODAY = ["Advanced", "Genesys", "Traditional", "OCG", "Speed Duel"], COMMUNITY = ["Common Charity", "Domain", "Trinity"];
-// a deck's name as people say it: "[Official] Speed Duel Starter Decks: ..." without the tag
-export const deckName = t => String(t || "").replace(/^\s*\[[^\]]*\]\s*/, "").replace(/\s{2,}/g, " ").trim() || "Deck";
-// where it placed: 1 -> "1st"; YGOPRODeck's words ("Top 8", "Winner") as they are
+export const FORMATS = ["Standard", "Pioneer", "Modern", "Legacy", "Vintage", "Pauper"];
+// a deck's name as people say it
+export const deckName = t => String(t || "").replace(/\s{2,}/g, " ").trim() || "Deck";
+// where it placed: 1 -> "1st"
 export function placeText(p) {
   const t = String(p == null ? "" : p).trim(), n = +t;
   if (!t) return "";
   if (!/^\d+$/.test(t) || n <= 0) return t;
   return n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 }
-const monthOf = iso => { const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d.toLocaleDateString("en-US", {month: "short", year: "numeric"}); };
-const kindWord = f => f.kind === "Speed" ? "Speed Duel" : f.kind;
-const isToday = f => TODAY.includes(f.name) || COMMUNITY.includes(f.name);
-export const formatSub = f => [f.name === kindWord(f) ? "" : kindWord(f), isToday(f) ? "Recent tournaments" : f.date ? "From " + monthOf(f.date) : "", f.era ? f.era + " era" : ""].filter(Boolean).join(" · ");
-// the formats in groups: today's, the popular retro ones, community formats, then every other, newest first
+export const formatSub = f => "Top 8s of the last month" + (f.date ? ", to " + fmtDate(f.date) : "");
+// the formats, in the order players think of them
 export function formatGroups(formats) {
-  const f = formats.filter(x => x.n), byDate = l => l.sort((a, b) => (b.date || "").localeCompare(a.date || "") || a.name.localeCompare(b.name));
-  const today = f.filter(x => TODAY.includes(x.name)).sort((a, b) => TODAY.indexOf(a.name) - TODAY.indexOf(b.name));
-  const comm = f.filter(x => COMMUNITY.includes(x.name)), rest = f.filter(x => !today.includes(x) && !comm.includes(x));
-  return [["Today's formats", today], ["Popular retro formats", byDate(rest.filter(x => x.popular))], ["Community formats", comm],
-    ["Every TCG format, newest first", byDate(rest.filter(x => !x.popular && x.kind !== "OCG"))],
-    ["Every OCG format, newest first", byDate(rest.filter(x => !x.popular && x.kind === "OCG"))]].filter(g => g[1].length);
+  const f = formats.filter(x => x.n).sort((a, b) => (FORMATS.indexOf(a.name) + 1 || 99) - (FORMATS.indexOf(b.name) + 1 || 99) || a.name.localeCompare(b.name));
+  return f.length ? [["Tournament formats", f]] : [];
 }
-const sourceOf = d => d.src === "fl" && /^\d+$/.test(d.ref) ? ["Format Library", "https://formatlibrary.com/decks/" + d.ref]
-  : d.src === "ypd" && /^[\w-]+$/.test(d.ref) ? ["YGOPRODeck", "https://ygoprodeck.com/deck/" + d.ref] : null;
+const sourceOf = d => d.src === "mtgo" && /^[\w#-]+$/.test(d.ref) ? ["MTGO", "https://www.mtgo.com/decklist/" + d.ref]
+  : d.src === "melee" && /^[\w-]+$/.test(d.ref) ? ["Melee", "https://melee.gg/Decklist/View/" + d.ref] : null;
 const away = d => d.need - d.have;
-// where it placed, as a number to sort by (1st, "Winner" 1, "Runner-Up" 2, "Top 8" 8; no placing last)
+// where it placed, as a number to sort by (no placing last)
 const placeN = d => /^\d+$/.test(String(d.place)) ? +d.place : /winner/i.test(d.place) ? 1 : /runner/i.test(d.place) ? 2 : +(/\d+/.exec(d.place) || [999])[0];
-// what's left to get: "$12.40 to finish", "+ 2 not in English"
+// what's left to get: "$12.40 to finish", "2 cards not found"
 function toFinish(d) {
   if (!away(d)) return html`<span class="deck-ready">Ready to build</span>`;
   const priced = away(d) - d.unpriced;
-  return [priced ? moneyBig(d.cost) + (d.unpriced - d.foreign > 0 ? "+" : "") + " to finish" : "", d.foreign ? d.foreign + " not in English" : "",
+  return [priced ? moneyBig(d.cost) + (d.unpriced - d.foreign > 0 ? "+" : "") + " to finish" : "", d.foreign ? plural(d.foreign, "card") + " not found" : "",
     !priced && d.unpriced > d.foreign ? "No price yet" : ""].filter(Boolean).join(" · ");
 }
 const pct = d => d.need ? Math.round(100 * d.have / d.need) : 0;
@@ -82,7 +76,7 @@ export function DecksScreen({view}) {
   const [fmt, setFmt] = useState(() => readLocal(FORMAT_KEY, ""));
   const [picking, setPicking] = useState(false);
   const [find, setFind] = useState("");
-  const v = view === "build" || view === "all" ? view : readLocal(VIEW_KEY, "all");
+  const v = view === "build" || view === "all" || view === "mine" ? view : readLocal(VIEW_KEY, "all");
   useEffect(() => keepLocal(VIEW_KEY, v), [v]);
   const st = useDeckList(stock);
   const data = st.data;
@@ -93,21 +87,22 @@ export function DecksScreen({view}) {
   return html`<header class="top"><h1>Decks</h1></header>
     <div class="seg deck-views" role="group" aria-label="Which decks">
       <button type="button" class="chip" aria-pressed=${v === "all"} onClick=${() => go("decks/all")}>Every deck</button>
-      <button type="button" class="chip" aria-pressed=${v === "build"} onClick=${() => go("decks/build")}>What I can build</button></div>
-    <div class="deck-tools">
+      <button type="button" class="chip" aria-pressed=${v === "build"} onClick=${() => go("decks/build")}>What I can build</button>
+      <button type="button" class="chip" aria-pressed=${v === "mine"} onClick=${() => go("decks/mine")}>My decks</button></div>
+    ${v === "mine" ? html`<${MineView} owned=${st.owned}/>` : html`<div class="deck-tools">
       <button type="button" class="chip format-pick" aria-haspopup="dialog" onClick=${() => setPicking(true)} disabled=${!data}>
         <span>${f ? f.name : "Every format"}</span><${Icon} name="down"/></button>
       <div class="search"><${Icon} name="search"/><input class="input" type="search" placeholder="Find a deck" value=${find}
         onInput=${e => setFind(e.target.value)} aria-label="Find a deck"/></div></div>
-    ${!data ? html`<p class="hint" role="status">${st.error ? (/404|decks\.json/.test(st.error) ? "The deck lists aren't here yet. They come with the nightly card update; open Decks again tomorrow."
-        : "The deck lists couldn't load (" + st.error + "). They load again when you reopen Card Vault online.") : "Loading every format's deck lists…"}</p>`
+    ${!data ? html`<p class="hint" role="status">${st.error ? (/404|decks\.json/.test(st.error) ? "The tournament decks aren't here yet. They come with the nightly card update; open Decks again tomorrow."
+        : "The deck lists couldn't load (" + st.error + "). They load again when you reopen MTG Vault online.") : "Loading every format's deck lists…"}</p>`
       : v === "build" ? html`<${BuildView} data=${data} f=${f} t=${t} owned=${st.owned}/>`
-      : html`<${AllView} data=${data} f=${f} t=${t} onPick=${pick}/>`}
+      : html`<${AllView} data=${data} f=${f} t=${t} onPick=${pick}/>`}`}
     ${data ? html`<div class="deck-foot hint">
       <p>Counting every printing of a card you have${stock ? ", your shop's stock included" : ", not your shop's stock"}. Graded copies aren't counted.
         <button class="link" type="button" onClick=${() => stockOn(!stock)}>${stock ? "Leave out shop stock" : "Count shop stock too"}</button></p>
-      ${f && f.kind === "OCG" ? html`<p>OCG decks are held against your English copies of the same cards; cards not printed in English yet can't be counted.</p>` : null}
-      <p>Real decks from tournaments: Format Library for each format's events, YGOPRODeck for today's. The lists are read again every week${data.generated ? ", last on " + fmtDate(data.generated) : ""}. What's missing is priced at each card's cheapest copy on TCGplayer.</p></div>` : null}
+      <p>Basic lands count as yours once you have any cards.</p>
+      ${v !== "mine" ? html`<p>Real decks from tournaments: the top 8s of MTGO's Challenges, Qualifiers and Showcases and of Melee's events over the last month, from the open MTGODecklistCache project, with archetypes named by MTGOFormatData. Read again every night${data.generated ? ", last on " + fmtDate(data.generated) : ""}. What's missing is priced at each card's cheapest copy on TCGplayer.</p>` : null}</div>` : null}
     ${picking && data ? html`<${FormatSheet} data=${data} current=${f} onPick=${pick} onClose=${() => setPicking(false)}/>` : null}`;
 }
 
@@ -164,10 +159,10 @@ function BuildView({data, f, t, owned}) {
       lists.set(k, (lists.get(k) || 0) + 1);
       if (!b || away(d) < away(b) || (away(d) === away(b) && (d.unpriced - b.unpriced || d.cost - b.cost) < 0)) best.set(k, d);
     }
-    // (of decks as close, the ones you can price in full first: a card not printed in English can't be bought here)
+    // (of decks as close, the ones you can price in full first)
     return [...best].map(([k, d]) => ({d, lists: lists.get(k)})).sort((a, b) => away(a.d) - away(b.d) || (a.d.unpriced > 0) - (b.d.unpriced > 0) || a.d.cost - b.d.cost || b.d.have - a.d.have);
   }, [data, f, t]);
-  if (!owned.length) return html`<div class="empty"><h2>Add cards first</h2><p>Once your cards are in Card Vault, this shows which decks they make in every format, how close each is, and what's missing.</p>
+  if (!owned.length) return html`<div class="empty"><h2>Add cards first</h2><p>Once your cards are in MTG Vault, this shows which tournament decks they make in every format, how close each is, and what's missing.</p>
     <a class="btn btn-ink" href="#/add"><${Icon} name="plus"/>Add cards</a></div>`;
   if (!ranked.length) return html`<p class="hint">No deck${f ? " in " + f.name : ""} matches “${t}”.</p>`;
   const ready = ranked.filter(x => !away(x.d)).length, near = ranked.filter(x => away(x.d) > 0 && away(x.d) <= 5).length;
@@ -200,7 +195,7 @@ function FormatSheet({data, current, onPick, onClose}) {
     <div class="sheet format-sheet" role="dialog" aria-modal="true" aria-labelledby="formatTitle">
       <div class="grabber"></div>
       <div class="sheet-head"><h2 id="formatTitle">Format</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
-      <div class="search" style="margin-bottom:12px"><${Icon} name="search"/><input class="input" type="search" placeholder="Goat, Edison, 2014…" value=${q} onInput=${e => setQ(e.target.value)} aria-label="Find a format"/></div>
+      <div class="search" style="margin-bottom:12px"><${Icon} name="search"/><input class="input" type="search" placeholder="Modern, Pauper…" value=${q} onInput=${e => setQ(e.target.value)} aria-label="Find a format"/></div>
       ${!t ? html`<div class="rows"><button type="button" class="row format-row" aria-current=${!current ? "true" : null} onClick=${() => onPick("")}>
         <span><div class="row-title">Every format</div><div class="row-sub">${plural(data.formats.filter(x => x.n).length, "format")}, ${plural(data.decks.length, "deck")}</div></span>
         <span class="row-end">${!current ? html`<b>Showing</b>` : null}</span></button></div>` : null}
@@ -228,11 +223,11 @@ export function DeckScreen({id}) {
     <h1>${r ? deckName(r.deck.type) : "Deck"}</h1></header>`;
   if (got && got.for === id && got.error) return html`${head}<p class="hint">The deck lists couldn't load (${got.error}).</p>`;
   if (r === undefined) return html`${head}<p class="hint" role="status">Loading…</p>`;
-  if (r === null) return html`${head}<p class="hint">That deck isn't in the lists any more: they're read again each week, and older events make way for new ones.</p>
+  if (r === null) return html`${head}<p class="hint">That deck isn't in the lists any more: they're read again each night, and older events make way for new ones.</p>
     <div class="btn-row"><a class="btn" href="#/decks">See every deck</a></div>`;
   return html`${head}<${DeckPage} r=${r}/>`;
 }
-function DeckPage({r}) {
+function DeckPage({r, mine}) {
   const {deck: d, format: f, cards} = r;
   const store = useDb();
   const main = cards.filter(c => !c.extra), extra = cards.filter(c => c.extra);
@@ -246,18 +241,18 @@ function DeckPage({r}) {
     const have = new Set(db.wants.map(w => productNow(w.pid)).filter(Boolean).map(p => cleanName(p.name).toLowerCase()));
     const add = missing.filter(c => c.p && !have.has(cleanName(c.p.name).toLowerCase()));
     if (!add.length) { toast("They're all on your want list already"); return; }
-    const undo = put("wants", add.map(c => ({id: uid(), pid: c.p.id, target: null, note: "For " + deckName(d.type) + " (" + f.name + ")"})));
+    const undo = put("wants", add.map(c => ({id: uid(), pid: c.p.id, target: null, note: "For " + deckName(d.type) + (f.name ? " (" + f.name + ")" : "")})));
     toast("Added " + plural(add.length, "card") + " to your want list", undo);
   };
   const copy = () => {
     const sum = l => l.reduce((t, c) => t + c.n, 0);
-    const text = [deckName(d.type) + " (" + [f.name, d.event, placeText(d.place)].filter(Boolean).join(", ") + ")", "", "Main Deck (" + sum(main) + ")", ...main.map(c => c.n + " " + c.name)]
-      .concat(extra.length ? ["", "Extra Deck (" + sum(extra) + ")", ...extra.map(c => c.n + " " + c.name)] : []).join("\n");
+    // (the way Arena, MTGO and Moxfield read a list in)
+    const text = ["Deck", ...main.map(c => c.n + " " + c.name)].concat(extra.length ? ["", "Sideboard", ...extra.map(c => c.n + " " + c.name)] : []).join("\n");
     const done = () => toast("Deck list copied"), fail = () => toast("Couldn't copy here");
     try { navigator.clipboard.writeText(text).then(done, fail); } catch (e) { fail(); }
   };
   const done = !copies;
-  return html`<p class="hint deck-where">${[f.name, d.event, placeText(d.place), d.date ? fmtDate(d.date) : ""].filter(Boolean).join(" · ")}</p>
+  return html`<p class="hint deck-where">${mine ? mine.where : [f.name, d.event, placeText(d.place), d.date ? fmtDate(d.date) : ""].filter(Boolean).join(" · ")}</p>
     <div class="deck-have">
       <div class="deck-have-n"><b class="num">${d.have}</b> of ${d.need} cards are yours <span class="hint">${pct(d)}%</span></div>
       <div class=${"bar" + (done ? " done" : "")} aria-hidden="true"><i style=${"width:" + pct(d) + "%"}></i></div>
@@ -267,21 +262,22 @@ function DeckPage({r}) {
         ${toWant.length ? html`<button class="btn btn-ink" type="button" onClick=${wantAll}>Add ${toWant.length === missing.length ? "what's missing" : plural(toWant.length, "missing card")} to your want list</button>`
           : missing.some(c => c.p) ? html`<span class="hint deck-wanted">What's missing is on your want list.</span>` : null}
         <button class="btn" type="button" onClick=${copy}>Copy the list</button>
-        ${src ? html`<a class="btn btn-quiet" href=${src[1]} target="_blank" rel="noopener">See it on ${src[0]}</a>` : null}</div></div>
+        ${src ? html`<a class="btn btn-quiet" href=${src[1]} target="_blank" rel="noopener">See it on ${src[0]}</a>` : null}
+        ${mine ? mine.actions : null}</div></div>
     ${missing.length ? html`<section class="section-h"><h2>What you're missing</h2><span class="hint">${plural(copies, "card")}</span></section>
       <div class="rows">${missing.map(c => html`<${MissingRow} key=${c.name} c=${c}/>`)}</div>` : null}
-    <${DeckGrid} title="Main Deck" cards=${main}/>
-    ${extra.length ? html`<${DeckGrid} title="Extra Deck" cards=${extra}/>` : null}`;
+    <${DeckGrid} title=${mine && mine.commander ? "Deck" : "Main deck"} cards=${main}/>
+    ${extra.length ? html`<${DeckGrid} title="Sideboard" cards=${extra}/>` : null}`;
 }
 // "Missing 3 cards", "Missing 5 cards (3 different ones)", "Missing 2 copies of one card"
 const missingWords = d => d.short === away(d) ? "Missing " + plural(away(d), "card") : d.short === 1 ? "Missing " + away(d) + " copies of one card" : "Missing " + away(d) + " cards (" + d.short + " different ones)";
-const foreignWords = d => !d.foreign ? "" : d.foreign === away(d) ? (d.foreign === 1 ? " It isn't" : " They aren't") + " printed in English yet." : " " + d.foreign + " of them " + (d.foreign === 1 ? "isn't" : "aren't") + " printed in English yet.";
+const foreignWords = d => !d.foreign ? "" : d.foreign === away(d) ? (d.foreign === 1 ? " It isn't" : " They aren't") + " in the card list (check the spelling)." : " " + d.foreign + " of them " + (d.foreign === 1 ? "isn't" : "aren't") + " in the card list (check the spelling).";
 function MissingRow({c}) {
   const need = c.n - c.have;
   return html`<div class="row">
     ${c.p ? html`<a href=${"#/card/" + c.p.id} style="width:40px;display:block"><${Sleeve} p=${c.p}/></a>` : html`<span class="deck-nopic" aria-hidden="true"></span>`}
     <span style="min-width:0">${c.p ? html`<a href=${"#/card/" + c.p.id} style="text-decoration:none"><div class="row-title">${c.name}</div></a>` : html`<div class="row-title">${c.name}</div>`}
-      <div class="row-sub">${!c.english ? "Not printed in English yet" : "Need " + need + (c.have ? " more (you have " + c.have + " of " + c.n + ")" : c.n > 1 ? " (plays " + c.n + ")" : "")}</div></span>
+      <div class="row-sub">${!c.english ? "Not in the card list" : "Need " + need + (c.have ? " more (you have " + c.have + " of " + c.n + ")" : c.n > 1 ? " (plays " + c.n + ")" : "")}</div></span>
     <span class="row-end">${c.m != null ? html`<div class="num">${money(c.m * need)}</div>${need > 1 ? html`<div class="hint">${money(c.m)} each</div>` : null}` : c.english ? html`<div class="hint">No price</div>` : null}
       ${c.p ? html`<a class="hint" href=${tcgplayerUrl(c.p)} target="_blank" rel="noopener">Buy</a>` : null}</span></div>`;
 }
@@ -293,13 +289,13 @@ function DeckGrid({title, cards}) {
       const short = c.have < c.n;
       const pic = c.p ? html`<${Sleeve} p=${c.p} qty=${c.n}/>` : html`<div class="sleeve"><span class="stand-in">${c.name}</span>${c.n > 1 ? html`<span class="qty-badge">×${c.n}</span>` : null}</div>`;
       const inner = html`${pic}<div class="tile-meta"><div class="tile-name">${c.name}</div>
-        <div class=${"tile-sub" + (short ? " deck-short" : "")}>${!short ? (c.n > 1 ? "Have all " + c.n : "Have it") : !c.english ? "Not in English" : c.have ? "Have " + c.have + " of " + c.n : "Missing"}</div></div>`;
+        <div class=${"tile-sub" + (short ? " deck-short" : "")}>${!short ? (c.n > 1 ? "Have all " + c.n : "Have it") : !c.english ? "Not found" : c.have ? "Have " + c.have + " of " + c.n : "Missing"}</div></div>`;
       return c.p ? html`<a class=${"tile deck-tile" + (short ? " short" : "")} href=${"#/card/" + c.p.id}>${inner}</a>` : html`<div class=${"tile deck-tile" + (short ? " short" : "")}>${inner}</div>`;
     }}/>`;
 }
 
 // ---------- on a card's page: the decks it's played in ----------
-// how many tournament decks play it, how many copies they play, and the deck types (today's formats first), each to its
+// how many tournament decks play it, how many copies they play, and the archetypes (Standard first), each to its
 // best-placed list; with how many you have against what decks play, for deciding what to keep and what to sell
 export function InDecks({p}) {
   const info = useDataInfo();
@@ -339,5 +335,95 @@ export function InDecks({p}) {
       <span><div class="row-title">${deckName(x.d.type)}</div>
         <div class="row-sub">${[r.formats[x.d.f].name, x.lists > 1 ? plural(x.lists, "list") : [x.d.event, placeText(x.d.place)].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</div></span>
       <span class="row-end"><div class="num">×${x.lo === x.hi ? x.hi : x.lo + "–" + x.hi}</div></span></a>`)}</div>
-    ${rows.length > 5 ? html`<div class="btn-row"><button class="btn" type="button" onClick=${() => setAll(!all)}>${all ? "Show fewer" : "Show all " + rows.length + " deck types"}</button></div>` : null}`;
+    ${rows.length > 5 ? html`<div class="btn-row"><button class="btn" type="button" onClick=${() => setAll(!all)}>${all ? "Show fewer" : "Show all " + rows.length + " archetypes"}</button></div>` : null}`;
+}
+
+// ---------- your decks ----------
+export const MY_FORMATS = ["Commander", "Standard", "Pioneer", "Modern", "Legacy", "Vintage", "Pauper", "Other"];
+// each of your decks against your cards: {id -> listDeck's answer}, worked out again when your cards or the deck change
+function useMyDecks(owned) {
+  const store = useDb(), info = useDataInfo();
+  const [got, setGot] = useState({});
+  const key = ownedKey(owned) + "|" + store.decks.map(d => d.id + ":" + d.mod).join(",");
+  useEffect(() => {
+    let live = true;
+    Promise.all(store.decks.map(d => listDeck(d.text, owned).then(r => [d.id, r], () => [d.id, null]))).then(l => live && setGot(Object.fromEntries(l)));
+    return () => { live = false; };
+  }, [key, info.ready]);
+  return got;
+}
+function MineView({owned}) {
+  const store = useDb();
+  const got = useMyDecks(owned);
+  const [adding, setAdding] = useState(false);
+  const decks = store.decks.slice().sort((a, b) => (b.added || 0) - (a.added || 0));
+  return html`${!decks.length ? html`<div class="empty"><h2>Your own decks</h2><p>Paste a deck list from Moxfield, Archidekt, Arena, MTGO or MTGGoldfish (Commander decks too), and see how much of it your cards make, what's missing and what that costs.</p>
+      <button class="btn btn-ink" type="button" onClick=${() => setAdding(true)}><${Icon} name="plus"/>Add a deck</button></div>`
+    : html`<div class="btn-row" style="margin:4px 0 14px"><button class="btn btn-ink" type="button" onClick=${() => setAdding(true)}><${Icon} name="plus"/>Add a deck</button></div>
+      <div class="rows">${decks.map(d => {
+        const r = got[d.id], st = r && r.status;
+        const row = st ? Object.assign({key: "mine:" + d.id, type: d.name}, st) : null;
+        return html`<a class="row deck-row" key=${d.id} href=${"#/deck/mine:" + encodeURIComponent(d.id)}>
+          <span class="deck-row-text"><div class="row-title">${d.name || "Deck"}</div>
+            <div class="row-sub">${[d.format, r && r.commander && r.commander.length ? r.commander.join(" & ") : "", r ? plural(r.count.main, "card") + (r.count.side ? " + " + r.count.side + " sideboard" : "") : ""].filter(Boolean).join(" · ")}</div>
+            ${row ? html`<div class=${"bar" + (!away(row) ? " done" : "")} aria-hidden="true"><i style=${"width:" + pct(row) + "%"}></i></div>` : null}</span>
+          <span class="row-end">${row ? html`<div class="num deck-n">${row.have}/${row.need}</div><div class="hint deck-cost">${toFinish(row)}</div>` : html`<div class="hint">…</div>`}</span></a>`;
+      })}</div>`}
+    ${adding ? html`<${DeckEditor} onClose=${() => setAdding(false)}/>` : null}`;
+}
+// adding or changing one of your decks: its name, format and the list
+function DeckEditor({deck, onClose}) {
+  const [name, setName] = useState(deck ? deck.name : "");
+  const [format, setFormat] = useState(deck ? deck.format : "Commander");
+  const [text, setText] = useState(deck ? deck.text : "");
+  useEffect(() => { const k = e => { if (e.key === "Escape") onClose(); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  const lines = text.split("\n").filter(l => /^\s*(sb:\s*)?\d{1,3}\s*x?\s+\S/i.test(l)).length;
+  const save = () => {
+    const id = deck ? deck.id : uid();
+    put("decks", Object.assign({}, deck || {added: Date.now()}, {id, name: name.trim() || "My deck", format, text}));
+    toast(deck ? "Deck saved" : "Deck added");
+    onClose();
+    if (!deck) location.hash = "#/deck/mine:" + encodeURIComponent(id);
+  };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="deckEdTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="deckEdTitle">${deck ? "Change the deck" : "Add a deck"}</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <label class="field"><span>Name</span><input class="input" value=${name} placeholder="Atraxa superfriends" onInput=${e => setName(e.target.value)}/></label>
+      <div class="field"><span>Format</span><div class="seg">${MY_FORMATS.map(f => html`<button type="button" class="chip" aria-pressed=${format === f} onClick=${() => setFormat(f)}>${f}</button>`)}</div></div>
+      <label class="field"><span>The list</span><textarea class="input deck-paste" rows="12" spellcheck="false" placeholder=${"1 Atraxa, Grand Unifier\n1 Sol Ring\n1 Arcane Signet\n…\n\nOr Arena's way:\nDeck\n4 Lightning Bolt\n…\nSideboard\n2 Pyroblast"}
+        value=${text} onInput=${e => setText(e.target.value)}></textarea></label>
+      <p class="hint">Paste it as Moxfield, Archidekt, Arena, MTGO or MTGGoldfish export it. Headings like Commander and Sideboard are read; set codes and foil marks after a name are fine. ${lines ? plural(lines, "line") + " read as cards." : ""}</p>
+      <div class="btn-row"><button class="btn btn-ink" type="button" disabled=${!lines} onClick=${save}>${deck ? "Save" : "Add the deck"}</button>
+        <button class="btn btn-quiet" type="button" onClick=${onClose}>Cancel</button></div>
+    </div>`;
+}
+export function MyDeckScreen({id}) {
+  const store = useDb(), info = useDataInfo();
+  const [stock] = useState(() => readLocal(STOCK_KEY, true));
+  const owned = useOwned(stock), key = ownedKey(owned);
+  const deck = store.decks.find(d => d.id === id);
+  const [got, setGot] = useState(null);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!deck) return;
+    let live = true;
+    listDeck(deck.text, owned).then(r => live && setGot({mod: deck.mod, r}), e => live && setGot({mod: deck.mod, error: e.message}));
+    return () => { live = false; };
+  }, [id, deck && deck.mod, key, info.ready]);
+  const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("decks/mine")} aria-label="Back"><${Icon} name="back"/></button>
+    <h1>${deck ? deck.name : "Deck"}</h1></header>`;
+  if (!deck) return html`${head}<p class="hint">That deck isn't here any more.</p><div class="btn-row"><a class="btn" href="#/decks/mine">Your decks</a></div>`;
+  if (got && got.error) return html`${head}<p class="hint">The card list couldn't load (${got.error}).</p>`;
+  if (!got) return html`${head}<p class="hint" role="status">Loading…</p>`;
+  const r = got.r;
+  const drop = () => { back("decks/mine"); const undo = remove("decks", [deck.id]); toast("Deck removed", undo); };
+  const page = {deck: Object.assign({type: deck.name, key: "mine:" + deck.id}, r.status), format: {name: deck.format}, cards: r.cards};
+  const actions = html`<button class="btn btn-quiet" type="button" onClick=${() => setEditing(true)}>Change the list</button>
+    <button class="btn btn-quiet" type="button" onClick=${drop}><${Icon} name="trash"/>Remove</button>`;
+  const where = [deck.format, r.commander.length ? "Commander: " + r.commander.join(" & ") : "", plural(r.count.main, "card") + (r.count.side ? " + " + r.count.side + " in the sideboard" : "")].filter(Boolean).join(" · ");
+  return html`${head}
+    ${r.unknown.length ? html`<p class="hint deck-unknown">Not found in the card list: ${r.unknown.slice(0, 8).join(", ")}${r.unknown.length > 8 ? " and " + (r.unknown.length - 8) + " more" : ""}. Check the spelling in the list.</p>` : null}
+    <${DeckPage} r=${page} mine=${{where, actions, commander: r.commander.length > 0}}/>
+    ${editing ? html`<${DeckEditor} deck=${deck} onClose=${() => setEditing(false)}/>` : null}`;
 }

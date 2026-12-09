@@ -1,24 +1,23 @@
 // Checklists of your own built from rules, so they keep themselves up to date. Kept on the checklist as
-//   rules  {numbers, words, rarities}: every printing with one of these card numbers (ranges work: "BLMM-EN001-010"),
-//          or whose name has these words; only in these rarities, if any are picked (just rarities: every printing in
-//          them). The chibi cards are a list of numbers: TCGplayer's names don't say "chibi".
+//   rules  {numbers, words, rarities}: every printing with one of these card numbers (ranges work: "DSK-1-20"), or
+//          whose name has these words (TCGplayer's whole name: "Borderless", "Serial Numbered" find those versions);
+//          only in these rarities, if any are picked (just rarities: every printing in them).
 import {html, useState, useEffect, Icon, Sleeve, cleanName, plural, toast} from "../ui.js";
 import {put} from "../store.js";
 import {ruleCards, rarityCounts} from "../data.js";
 
 export const TEMPLATES = [
-  {name: "Chibi art cards", rules: {numbers: "BLMM-EN001-010, L5DD-ENS01-06, MZMU-EN058-067, BLGG-EN001-010, MAMO-EN031-040, MAMS-EN029-038"}},
-  {name: "Every Starlight Rare", rules: {rarities: ["Starlight Rare"]}},
-  {name: "Every Quarter Century Secret Rare", rules: {rarities: ["Quarter Century Secret Rare"]}},
-  {name: "Every Ghost Rare", rules: {rarities: ["Ghost Rare"]}},
-  {name: "Blue-Eyes cards", rules: {words: "Blue-Eyes"}},
+  {name: "Serialized cards", rules: {words: "Serial Numbered"}},
+  {name: "Japanese alt-art cards", rules: {words: "JP Alternate Art"}},
+  {name: "Every Mythic", rules: {rarities: ["Mythic"]}},
+  {name: "Sol Ring in every printing", rules: {words: "Sol Ring"}},
+  {name: "Dragons", rules: {words: "Dragon"}},
 ];
 export const hasRules = r => !!r && (!!String(r.numbers || "").trim() || !!String(r.words || "").trim() || (r.rarities || []).length > 0);
 // the rarities offered first (the rest behind "More rarities")
-const MAIN_RARITIES = ["Common", "Rare", "Super Rare", "Ultra Rare", "Secret Rare", "Ultimate Rare", "Ghost Rare", "Starlight Rare",
-  "Quarter Century Secret Rare", "Platinum Secret Rare", "Prismatic Secret Rare", "Collector's Rare", "Gold Rare"];
+const MAIN_RARITIES = ["Common", "Uncommon", "Rare", "Mythic", "Special", "Land", "Promo", "Token"];
 const and = parts => parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "";
-// the rules in words: "The card numbers you listed and names with “Blue-Eyes”, in Starlight Rare."
+// the rules in words: "The card numbers you listed and names with “Dragon”, in Mythic."
 export function rulesSummary(r) {
   if (!hasRules(r)) return "";
   const what = [String(r.numbers || "").trim() ? "the card numbers you listed" : "", String(r.words || "").trim() ? "names with “" + r.words.trim() + "”" : ""].filter(Boolean);
@@ -37,11 +36,11 @@ export function RulesEditor({rules, onChange}) {
   const toggle = x => set("rarities", picked.includes(x) ? picked.filter(y => y !== x) : picked.concat(x));
   return html`<div class="rules">
     <label class="field"><span>Card numbers</span>
-      <textarea class="input" rows="3" placeholder="BLMM-EN001-010, MZMU-EN058" value=${r.numbers || ""} onInput=${e => set("numbers", e.target.value)} aria-label="Card numbers"></textarea></label>
-    <p class="hint">Every rarity of each number. For a run of them: BLMM-EN001-010.</p>
+      <textarea class="input" rows="3" placeholder="DSK-1-20, BLB-280" value=${r.numbers || ""} onInput=${e => set("numbers", e.target.value)} aria-label="Card numbers"></textarea></label>
+    <p class="hint">Every printing with each number, English and Japanese. For a run of them: DSK-1-20.</p>
     <label class="field"><span>Names with</span>
-      <input class="input" placeholder="Blue-Eyes" value=${r.words || ""} onInput=${e => set("words", e.target.value)} aria-label="Names with"/></label>
-    <p class="hint">Every printing whose name has these words, including new ones as they come out.</p>
+      <input class="input" placeholder="Dragon, or Borderless" value=${r.words || ""} onInput=${e => set("words", e.target.value)} aria-label="Names with"/></label>
+    <p class="hint">Every printing whose name has these words, including new ones as they come out. TCGplayer's versions count too: Borderless, Showcase, Serial Numbered, Surge Foil.</p>
     <div class="field"><span>Only these rarities</span>
       <div class="seg" role="group" aria-label="Only these rarities">${shown.map(x => html`<button type="button" class="chip" key=${x} aria-pressed=${picked.includes(x)} onClick=${() => toggle(x)}>${x}</button>`)}
         ${all.length > shown.length || more ? html`<button type="button" class="chip chip-more" onClick=${() => setMore(!more)}>${more ? "Fewer rarities" : "More rarities"}</button>` : null}</div></div>

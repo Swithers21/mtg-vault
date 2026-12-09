@@ -60,11 +60,27 @@ def is_token(name, rarity, kind):
     return False
 
 
+# TCGplayer gives its ongoing collections (Prerelease Cards, Secret Lair Drop Series, FNM Promos, The List...) the day
+# they last changed as their release date, so dozens of them share one date: a date shared by this many sets is no
+# release date, and those sets go last, undated.
+EVERGREEN = 10
+
+
+def undate_evergreen(groups):
+    count = {}
+    for g in groups:
+        if g[3]:
+            count[g[3]] = count.get(g[3], 0) + 1
+    busy = {d for d, n in count.items() if n >= EVERGREEN}
+    return [[g[0], g[1], g[2], "" if g[3] in busy else g[3]] for g in groups]
+
+
 def build(data):
     rarities, subtypes, types = data["rarities"], data["subtypes"], data.get("types") or {}
-    groups, products = data["groups"], data["products"]
+    groups, products = undate_evergreen(data["groups"]), data["products"]
     # sets, in the order TCGplayer released them (newest first); unknown dates last
-    order = sorted(range(len(groups)), key=lambda i: (groups[i][3] or "0000"), reverse=True)
+    # (on the same day, the set itself before its extras: Duskmourn before Commander: Duskmourn)
+    order = sorted(range(len(groups)), key=lambda i: (groups[i][3] or "0000", 0 if PREFIX.match(groups[i][1] or "") else 1), reverse=True)
     set_at = {g: n for n, g in enumerate(order)}
     names, name_at = [], {}
     cols = {k: [] for k in ("id", "set", "name", "num", "rar", "kind")}

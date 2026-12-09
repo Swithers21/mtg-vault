@@ -1,12 +1,12 @@
 // Your own photo of a card: take one of your copy, or choose a picture (a scan you saved, say), line the card up with
 // the card-shaped frame, and it's the picture shown for this printing everywhere in the app, and on your other devices
 // too when sync is on (photos.js). A card found on the picture (scan.js: one on a scan, say) starts lined up already.
-import {html, useState, useEffect, useRef, useLayoutEffect, Icon, toast, cleanName, labelOf} from "../ui.js";
+import {html, useState, useEffect, useRef, useLayoutEffect, Icon, toast, cleanName, labelOf, scryfallUrl} from "../ui.js";
 import {ownPhoto, savePhoto, removePhoto} from "../photos.js";
 import {syncOn} from "../sync.js";
 import {findCards, viewFor, cutApart, backgroundOf} from "../scan.js";
 
-export const OUT_W = 1180, OUT_H = 1720; // (the picture kept: a Yu-Gi-Oh! card is 59 x 86 mm; sharp right across the Duo's
+export const OUT_W = 1260, OUT_H = 1760; // (the picture kept: a Magic card is 63 x 88 mm; sharp right across the Duo's
                                          // screen when it's seen up close)
 const QUALITY = 0.92;                    // (JPEG: fine detail kept)
 const MAX_SIDE = 2000;                   // (a big camera photo is lined up on a copy this small: quick to move about on a
@@ -92,12 +92,12 @@ export function PhotoSheet({p, onClose}) {
     e.target.value = "";
     if (!f) return;
     setErr(""); setBusy(true);
-    try { const c = await readPicture(f); setStart(startView(c)); setSrc(c); } catch (x) { setErr("Card Vault can't open that file as a picture. Try a JPEG or PNG."); }
+    try { const c = await readPicture(f); setStart(startView(c)); setSrc(c); } catch (x) { setErr("MTG Vault can't open that file as a picture. Try a JPEG or PNG."); }
     setBusy(false);
   };
   const save = blob => { savePhoto(p, blob); toast("Saved your photo of " + cleanName(p.name)); dropFull(src); onClose(); };
   const drop = () => { toast("Removed your photo", removePhoto(p)); onClose(); };
-  const find = "https://yugipedia.com/index.php?search=" + encodeURIComponent(p.number || cleanName(p.name));
+  const find = scryfallUrl(p);
   return html`<div class="scrim" onClick=${onClose}></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="photoTitle">
       <div class="grabber"></div>
@@ -107,7 +107,7 @@ export function PhotoSheet({p, onClose}) {
       ${src ? html`<${Cropper} src=${src} start=${start} onSave=${save} onAgain=${() => { dropFull(src); setSrc(null); }}/>` : html`
         <p class="hint" style="margin-top:0">${[cleanName(p.name), p.number, labelOf(p)].filter(Boolean).join(" · ")}</p>
         ${mine ? html`<div class="photo-now"><img src=${mine} alt="Your photo of this card"/></div>` : null}
-        <p class="hint">Take a photo of your copy, or choose a picture of this exact printing. It's the picture Card Vault shows for it everywhere${syncOn() ? ", on your other devices too" : ""}.</p>
+        <p class="hint">Take a photo of your copy, or choose a picture of this exact printing. It's the picture MTG Vault shows for it everywhere${syncOn() ? ", on your other devices too" : ""}.</p>
         <div class="btn-row">
           ${touch ? html`<button class="btn btn-ink" type="button" disabled=${busy} onClick=${() => camera.current.click()}><${Icon} name="camera"/>${mine ? "Take a new photo" : "Take a photo"}</button>` : null}
           <button class=${touch ? "btn" : "btn btn-ink"} type="button" disabled=${busy} onClick=${() => files.current.click()}>Choose a picture</button>
@@ -115,7 +115,7 @@ export function PhotoSheet({p, onClose}) {
         </div>
         ${busy ? html`<p class="hint" role="status">Opening the picture…</p>` : null}
         ${err ? html`<p class="hint" role="alert">${err}</p>` : null}
-        <p class="hint">No copy to photograph? Yugipedia has scans of most printings: <a href=${find} target="_blank" rel="noopener">look up ${p.number || "this card"} on Yugipedia</a>, save the scan, then choose it here.</p>
+        <p class="hint">No copy to photograph? Scryfall has scans of most printings: <a href=${find} target="_blank" rel="noopener">look up ${p.number || "this card"} on Scryfall</a>, save the scan, then choose it here.</p>
         <p class="hint">Scanned lots of cards? <a href="#/scans">Add photos from all your scans at once</a>.</p>`}
     </div>`;
 }

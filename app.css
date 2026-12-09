@@ -123,7 +123,7 @@ a{color:inherit}
 .loss{color:var(--loss)}
 
 /* ---------- the card: in its sleeve, with its rarity's foil ---------- */
-.sleeve{position:relative;aspect-ratio:59/86;border-radius:var(--r-card);overflow:hidden;background:var(--sleeve);box-shadow:var(--shadow);
+.sleeve{position:relative;aspect-ratio:63/88;border-radius:var(--r-card);overflow:hidden;background:var(--sleeve);box-shadow:var(--shadow);
   isolation:isolate}
 .sleeve img{width:100%;height:100%;object-fit:cover}
 .sleeve .stand-in{position:absolute;inset:0;display:grid;place-content:center;padding:10%;text-align:center;font:600 .78rem/1.25 var(--semi);color:var(--ink-2)}
@@ -434,7 +434,7 @@ a{color:inherit}
 .zoom{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(56px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
   background:rgba(12,13,16,.94);color:#EDEFF3;overscroll-behavior:contain}
 .zoom-close{position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));color:#EDEFF3}
-.zoom-stage{width:min(92vw,calc((100dvh - 230px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 59 / 86));overflow:hidden;border-radius:14px;touch-action:none;cursor:zoom-in;-webkit-user-select:none;user-select:none}
+.zoom-stage{width:min(92vw,calc((100dvh - 230px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 63 / 88));overflow:hidden;border-radius:14px;touch-action:none;cursor:zoom-in;-webkit-user-select:none;user-select:none}
 .zoom-pic{transition:transform .25s ease}
 .zoom-pic.zoomed{cursor:grab}
 .zoom-pic .sleeve{border-radius:14px}
@@ -493,8 +493,8 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .hunt-group>.rows{margin-top:2px;border-radius:0 0 16px 16px}
 @media (prefers-reduced-motion:reduce){.hunt-group>summary svg{transition:none}}
 .photo-now{width:min(150px,40vw);margin:4px auto 0}
-.photo-now img{display:block;width:100%;aspect-ratio:59/86;object-fit:cover;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.crop{width:min(300px,72vw,calc(52dvh * .686));margin:4px auto 0}
+.photo-now img{display:block;width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.crop{width:min(300px,72vw,calc(52dvh * .716));margin:4px auto 0}
 .crop-canvas{display:block;width:100%;border-radius:4px;outline:2px solid var(--ink);outline-offset:3px;touch-action:none;cursor:grab;background:#16181c}
 .crop-canvas:active{cursor:grabbing}
 /* opening a box (screens/opening.js): what's being opened, the packs, the cards pulled */
@@ -584,7 +584,7 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .deck-have p{margin:10px 0 0;color:var(--ink-2)}
 .deck-have .btn-row{margin-top:14px}
 .deck-wanted{align-self:center}
-.deck-nopic{display:block;width:40px;aspect-ratio:59/86;border-radius:var(--r-card);border:1.5px dashed var(--hair)}
+.deck-nopic{display:block;width:40px;aspect-ratio:63/88;border-radius:var(--r-card);border:1.5px dashed var(--hair)}
 .deck-tile.short .sleeve{opacity:.4;filter:grayscale(.7)}
 .deck-short{color:var(--need);font-weight:600}
 .deck-foot{margin-top:28px}
@@ -760,7 +760,7 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .cam{position:fixed;inset:0;z-index:45;background:#0B0C0F;color:#F5F6F8;display:grid;grid-template-rows:minmax(0,1fr) auto}
 .cam-view{position:relative;overflow:hidden;background:#000}
 .cam-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.cam-guide{position:absolute;left:50%;top:48%;height:min(74%,calc(84vw / .686));aspect-ratio:59 / 86;transform:translate(-50%,-50%);border-radius:4.6% / 3.2%;
+.cam-guide{position:absolute;left:50%;top:48%;height:min(74%,calc(84vw / .716));aspect-ratio:63 / 88;transform:translate(-50%,-50%);border-radius:4.6% / 3.2%;
   box-shadow:0 0 0 9999px rgba(8,9,12,.5);outline:2px solid rgba(255,255,255,.85);outline-offset:0}
 .cam-guide i{position:absolute;width:22px;height:22px;border:4px solid #fff}
 .cam-guide i:nth-child(1){left:-6px;top:-6px;border-right:0;border-bottom:0;border-top-left-radius:10px}

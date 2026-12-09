@@ -1,11 +1,14 @@
-// Reading a card's code (BLMM-EN045) off the camera or a photo. The card stood upright (lined up with the outline on
-// the camera, or found on a photo: scan.js; a photo it can't be found on is looked over whole) and turned level, its
-// lines of small print found (marks the size of letters, side by side, darker than round them; or lighter, for a code
-// printed white on a dark frame), the ones where a code sits looked at first (under the art on the right; a
-// Pendulum's, bottom left), each cut out and made black on white with whatever reaches in from round it taken away,
-// and read (Tesseract, on this device: its files come with Card Vault and load the first time) several ways. Each
-// reading counts towards the real codes near it, allowing for what the reader mixes up (E and F, 0 and O...), until one
-// is well ahead. The rarity isn't in the code: you pick it from the printings with that code.
+// Reading a Magic card's set and number (DSK-107) off the camera or a photo. Since 2014 a card prints them in the
+// bottom left corner, in two lines of small print, usually white on the black border: its collector number and rarity
+// ("0107 R", or "107/281 R"), and under it its set's code and language ("DSK • EN") before the artist's name. The card
+// stood upright (lined up with the outline on the camera, or found on a photo: scan.js; a photo it can't be found on is
+// looked over whole) and turned level, its lines of small print found (marks the size of letters, side by side, darker
+// or lighter than round them), the two in the corner looked at first, each cut out and made black on white with
+// whatever reaches in from round it taken away, and read (Tesseract, on this device: its files come with MTG Vault and
+// load the first time) several ways. The numbers read on one line and the set codes read on the other are put
+// together, and each pair counts towards the real card numbers near it, allowing for what the reader mixes up (0 and O,
+// 1 and I...), until one is well ahead. The version (borderless, showcase) isn't all in the number: you pick from the
+// printings with it. (Older cards print no set code: those aren't read.)
 import {findCards, CARD} from "./scan.js";
 
 // ---------- the reader: Tesseract, loaded the first time it's needed ----------
@@ -21,8 +24,8 @@ export function reader() {
     if (!window.Tesseract) await script(BASE + "tesseract.min.js");
     const w = await window.Tesseract.createWorker("eng", 1, {workerPath: BASE + "worker.min.js", corePath: BASE + (simd() ? "tesseract-core-simd-lstm.js" : "tesseract-core-lstm.js"),
       langPath: BASE, gzip: true, workerBlobURL: false});
-    // (one line at a time, only what a code is made of)
-    await w.setParameters({tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-", tessedit_pageseg_mode: "7"});
+    // (one line at a time, only what the corner's print is made of)
+    await w.setParameters({tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/ ", tessedit_pageseg_mode: "7"});
     return w;
   })().catch(e => { readerP = null; throw e; });
   return readerP;
@@ -210,9 +213,9 @@ export function linesOf(marks, hMin, hMax) {
   return lines;
 }
 
-// where a code sits on a card, its middle as parts of the card's width and height: under the art on the right; a
-// Pendulum's, bottom left (and each again for a card upside down)
-export const SPOTS = [{x: .80, y: .742}, {x: .17, y: .94}];
+// where the corner's two lines sit on a card, their middles as parts of the card's width and height: the number and
+// rarity, then the set and language (and each again for a card upside down)
+export const SPOTS = [{x: .14, y: .936}, {x: .2, y: .957}];
 const near = (ln, W, H) => {
   const cx = (ln.x0 + ln.x1) / 2 / W, cy = (ln.y0 + ln.y1) / 2 / H;
   let d = Infinity, flip = false;
@@ -326,8 +329,8 @@ export function codeLines(src) {
   for (const light of [false, true]) {
     const {marks} = marksOf(unrule(inkOf(g, W, H, r, light), W, H, card ? Math.max(24, H * .026) : 36, hMax * 1.6), W, H);
     for (const ln of linesOf(marks, hMin, hMax)) {
-      const shape = Math.abs(ln.letters - 9.5) / 4 + Math.abs((ln.x1 - ln.x0) / ln.h - 7.5) / 8;
-      if (card) { const {d, flip} = near(ln, W, H); out.push({...ln, light, flip, score: d * 6 + shape + (light ? .15 : 0)}); }
+      const shape = Math.abs(ln.letters - 8) / 8 + Math.abs((ln.x1 - ln.x0) / ln.h - 6) / 12;
+      if (card) { const {d, flip} = near(ln, W, H); out.push({...ln, light, flip, d, score: d * 6 + shape + (light ? .15 : 0)}); }
       else out.push({...ln, light, flip: false, score: shape + (light ? .15 : 0)});
     }
   }
@@ -392,45 +395,129 @@ export function nearestCodes(text, known, most = 1.6) {
 export const FIRST = [{k: 12, tight: true, psm: "7", tall: 44}, {k: 12, tight: true, psm: "13"}];
 export const MORE = [{k: 12, psm: "7"}, {k: 12, bold: true, tight: true, psm: "13"}, {k: 12, soft: true, tight: true, psm: "13"}, {k: 8, tight: true, psm: "7"}, {k: 0, tight: true, psm: "7"},
   {k: 8, tight: true, psm: "7", tall: 44}, {k: 8, grey: true, tight: true, psm: "7"}, {k: 12, bold: true, tight: true, psm: "7", tall: 44}, {k: 0, tight: true, psm: "13"}];
-const REACH = 2.6;
+const REACH = 2.6, CLOSE = .8;
 async function readWith(c, psm) {
   const w = await reader();
   await w.setParameters({tessedit_pageseg_mode: psm});
   return (await w.recognize(c)).data.text;
 }
+// what a line of the corner's print says: collector numbers ("0107 R", "107/281" -> "107") and set codes ("DSK • EN
+// JOHN AVON" -> "DSK"; not a language, not a word the size of a name)
+const LANGS = new Set(["EN", "JP", "JA", "DE", "FR", "IT", "ES", "PT", "RU", "KO", "CS", "CT", "PH", "SP", "ENG"]);
+const LANGISH = new Set([...LANGS, "FN", "EM", "FM", "EW", "LN", "IP", "JF"]);   // (a language, or how the reader often sees one)
+export function cornerOf(text) {
+  const nums = [], codes = [];
+  for (const line of String(text || "").toUpperCase().replace(/[—–_~=]/g, "-").split(/\n+/)) {
+    const t = line.trim();
+    if (!t) continue;
+    // (a number: up to four digits at the line's start, with "/281" or a rarity letter after it, or nothing)
+    const m = /^[^A-Z0-9]*0*(\d{1,4})(?=\s*\/\s*\d|\s+[CURMSLPTB]\b|\s*$)/.exec(t);
+    if (m) nums.push(String(+m[1]));
+    // (a set code: the line's first word, three to five letters and digits starting with a letter, with its language
+    // after it, "DSK • EN": the line on an older card is just the artist's name, which isn't a set)
+    const ws = t.split(/[^A-Z0-9]+/).filter(Boolean), w = ws[0];
+    if (w && /^[A-Z][A-Z0-9]{2,4}$/.test(w) && !LANGS.has(w) && ws.slice(1, 3).some(x => LANGISH.has(x))) codes.push(w);
+  }
+  return {nums: nums.slice(0, 2), codes: codes.slice(0, 2)};
+}
+// the corner's two lines as they are on a card lined up with the outline (bottom left; flip: a card upside down, top
+// right, turned round), made black letters on white about `tall` pixels high: what's on the less common side of the
+// cut-off that best splits the corner's pixels in two (moved by k) is ink, so white print on the black border and
+// black print on a white one both come out right
+export function cornerCut(src, {flip = false, k = 0, tall = 40, dy = 0} = {}) {
+  const W = src.width, H = src.height, bx = .025, by = .918 + dy, bw = .58, bh = .066;
+  const sx = W * (flip ? 1 - bx - bw : bx), sy = H * (flip ? 1 - by - bh : by), sw = W * bw, sh = H * bh, scale = tall * 2.4 / sh;
+  const c = document.createElement("canvas");
+  c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
+  const g = c.getContext("2d", {willReadFrequently: true});
+  g.imageSmoothingQuality = "high";
+  if (flip) { g.translate(c.width, c.height); g.rotate(Math.PI); }
+  g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data, n = c.width * c.height, grey = new Uint8Array(n), hist = new Float64Array(256);
+  for (let i = 0; i < n; i++) { const v = (px[4 * i] * 299 + px[4 * i + 1] * 587 + px[4 * i + 2] * 114) / 1000 | 0; grey[i] = v; hist[v]++; }
+  let sum = 0, sumB = 0, wB = 0, best = -1, t = 128;
+  for (let v = 0; v < 256; v++) sum += v * hist[v];
+  for (let v = 0; v < 256; v++) {
+    wB += hist[v]; if (!wB) continue;
+    const wF = n - wB; if (!wF) break;
+    sumB += v * hist[v];
+    const between = wB * wF * Math.pow(sumB / wB - (sum - sumB) / wF, 2);
+    if (between > best) { best = between; t = v; }
+  }
+  let dark = 0;
+  for (let i = 0; i < n; i++) if (grey[i] <= t) dark++;
+  const inkDark = dark < n / 2, cut = t + (inkDark ? -k : k);
+  const ink = new Uint8Array(n);
+  for (let i = 0; i < n; i++) ink[i] = (inkDark ? grey[i] <= cut : grey[i] > cut) ? 1 : 0;
+  // (a row that's mostly ink is no line of print: the edge of the frame or the text box reaching in. Left white)
+  for (let y = 0; y < c.height; y++) { let m = 0; for (let x = 0; x < c.width; x++) m += ink[y * c.width + x]; if (m > c.width * .5) for (let x = 0; x < c.width; x++) ink[y * c.width + x] = 0; }
+  for (let i = 0; i < n; i++) { px[4 * i] = px[4 * i + 1] = px[4 * i + 2] = ink[i] ? 0 : 255; px[4 * i + 3] = 255; }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+// (the corner a little higher and lower too, for a card not quite lined up)
+export const CORNER = [{k: 0}, {dy: -.016}, {dy: .012}, {k: 18}, {k: -18}, {k: 0, tall: 54}, {dy: -.03}];
 export async function readCard(card, known, ocr, most) {
   ocr = ocr || readWith;
   most = most || (card.card ? 8 : 24);
   if (card.card) card = upright(card);
-  const tried = [], votes = new Map(), near = [];
+  const tried = [], votes = new Map(), near = [], nums = [], codes = [], loose = !card.card;
   const ranked = () => [...votes].sort((a, b) => b[1] - a[1]);
   const ahead = (need, by) => { const [p, q] = ranked(); return p && p[1] >= need && p[1] - (q ? q[1] : 0) >= by ? p[0] : null; };
-  for (const ln of codeLines(card).slice(0, most)) {
+  // (each pair of a number and a set code read, on the same line or the corner's other one, counts towards the card
+  // numbers near it: a new reading's numbers with every code read so far, its codes with every number)
+  // (only close pairs count: with every Magic card number there is to match, a loose one finds a wrong card)
+  // (an exact reading counts most; one a letter out, much less)
+  // (on a whole photo, where any print on it might be read, only exact pairs)
+  const close = loose ? .35 : CLOSE;
+  const vote = (code, num) => { let best = Infinity; for (const h of nearestCodes(code + "-" + num, known, close)) { votes.set(h.code, (votes.get(h.code) || 0) + REACH * (1 - h.cost / (CLOSE + .2))); best = Math.min(best, h.cost); } return best; };
+  const sure = () => loose ? ahead(6, 3) : ahead(4, 2.2);
+  // (a card lined up with the outline: its corner read as a block of two lines, the right way up, then upside down)
+  if (card.card) for (const flip of [false, true]) {
+    for (const way of CORNER) {
+      const text = String(await ocr(cornerCut(card, Object.assign({flip}, way)), "6")).trim();
+      tried.push(text);
+      const got = cornerOf(text);
+      for (const c of got.codes) for (const n of got.nums) vote(c, n);
+      const code = sure();
+      if (code) return {code, maybe: [], tried};
+      if (way === CORNER[2] && !votes.size) break;   // (nothing like it three times: not this way up)
+    }
+  }
+  // (a lined-up card: just the lines in its corner; a whole photo: the ones shaped most like the corner's print)
+  for (const ln of codeLines(card).filter(l => loose || l.d <= .1).slice(0, most)) {
     let nearest = Infinity;
     for (const way of FIRST.concat(MORE)) {
-      // (a line nothing like a code after the first two ways is left)
+      // (a line with nothing like a number or a set code after the first two ways is left)
       if (way === MORE[0] && nearest > 1.4) break;
       const text = String(await ocr(lineCut(card, ln, way), way.psm)).trim();
       tried.push(text);
-      for (const h of nearestCodes(text, known, REACH)) { votes.set(h.code, (votes.get(h.code) || 0) + REACH - h.cost); nearest = Math.min(nearest, h.cost); }
-      const code = ahead(4, 2.2);
+      const got = cornerOf(text);
+      if (got.nums.length || got.codes.length) nearest = Math.min(nearest, 1);
+      // (on a whole photo, a number and a code read apart could be any two bits of print: only ones read together count;
+      // the card round them is read as a card after)
+      for (const n of got.nums) for (const c of loose ? got.codes : codes.concat(got.codes)) nearest = Math.min(nearest, vote(c, n));
+      if (!loose) for (const c of got.codes) for (const n of nums) nearest = Math.min(nearest, vote(c, n));
+      nums.push(...got.nums); codes.push(...got.codes);
+      const code = sure();
       if (code) return {code, maybe: [], tried};
     }
     if (nearest <= 2) near.push({ln, nearest});
   }
-  // (on a whole photo: the card round each of the lines that read nearest a code, cut out as if it were the code under
-  // the art or a Pendulum's, and read as a card)
+  // (on a whole photo: the card round each of the lines that read nearest a number, cut out as if it were the corner's
+  // first line or its second, and read as a card)
   if (!card.card) for (const {ln} of near.sort((a, b) => a.nearest - b.nearest).slice(0, 2)) for (const spot of SPOTS) {
     const r = await readCard(cardAround(card, ln, spot), known, ocr, 4);
     tried.push(...r.tried);
     if (r.code) return {code: r.code, maybe: [], tried};
   }
-  const code = ahead(2.5, 1.5), r = ranked(), close = r.filter(([, v]) => v >= 3.5 && v >= r[0][1] - 1.5), maybe = code || close.length > 3 ? [] : close.map(([c]) => c);
+  const code = loose ? ahead(5, 2.5) : ahead(2.5, 1.5), r = ranked(), near2 = r.filter(([, v]) => v >= 3.5 && v >= r[0][1] - 1.5), maybe = code || near2.length > 3 ? [] : near2.map(([c]) => c);
   // (a card found on a photo that read nothing near a code: maybe it wasn't the card. The photo looked over whole)
   if (!code && !maybe.length && card.whole) { const w = await readCard(card.whole, known, ocr); return {...w, tried: tried.concat(w.tried)}; }
   return {code, maybe, tried, top: r.slice(0, 4).map(([c, v]) => c + ":" + v.toFixed(1))};
 }
-// the card round a line on a photo, if the line is its code where `spot` is (a code's letters are about 1/60 of a
+// the card round a line on a photo, if the line is the corner's print where `spot` is (its letters are about 1/60 of a
 // card's height), stood upright like a card lined up with the camera's outline
 export function cardAround(src, ln, spot, W = 1000) {
   const Hc = ln.h / .017, Wc = Hc * CARD, t = ln.tilt || 0;

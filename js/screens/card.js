@@ -1,6 +1,6 @@
-// A card's page, as a graded slab: the label (name, code, rarity, condition), the card, its price and how it has moved,
+// A card's page, as a graded slab: the label (name, number, rarity, condition), the card, its price and how it has moved,
 // your copies of it, the tournament decks it's played in, and its other printings.
-import {html, useState, useEffect, Icon, Sleeve, Spark, money, signed, plural, cleanName, shortRarity, labelOf, foilOf, toast, uid, tcgplayerUrl, round2, fmtDate} from "../ui.js";
+import {html, useState, useEffect, Icon, Sleeve, Spark, money, signed, plural, cleanName, versionOf, shortRarity, labelOf, foilOf, toast, uid, tcgplayerUrl, scryfallUrl, round2, fmtDate} from "../ui.js";
 import {db, useDb, put, remove, setSetting} from "../store.js";
 import {pcKeyNow, pcLookup, pcKnown, pcWhy, pcSearch, pcChoose, usePc, GRADE_LABELS} from "../pricecharting.js";
 import {COMPANIES, companyName} from "../grading.js";
@@ -27,8 +27,8 @@ export function CardScreen({id, item}) {
   const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button>
     <h1>${p ? p.goesWith || p.setName : ""}</h1></header>`;
   if (!p) return head;
-  // (TCGplayer's photo the wrong card's: not shown for this printing, here or anywhere, Yugipedia's scan or another
-  // printing's photo instead; undone the same way)
+  // (TCGplayer's photo the wrong card's: not shown for this printing, here or anywhere, another printing's photo
+  // instead; undone the same way)
   const wrong = wrongPhoto(id);
   const markWrong = () => {
     const was = db.settings.wrongPhotos || [];
@@ -37,7 +37,8 @@ export function CardScreen({id, item}) {
   };
   const eds = editionsOf(p), showEd = ed || (copy && copy.ed) || eds[0];
   const pr = priceOf(p, showEd);
-  const foil = foilOf(p.rarity);
+  const foil = (copy && /foil|etched/i.test(copy.ed || "")) || /foil|etched/i.test(showEd || "") ? "rainbow" : foilOf(p.rarity, p.name);
+  const version = versionOf(p.name);
   const wanted = db.wants.find(w => w.pid === id);
   // (a near-mint copy that isn't graded or away being graded: one that could be sent)
   const raw = p.kind === "card" ? copies.find(c => !c.grade && !c.grading && c.cond === "NM" && (!copy || c.id === copy.id)) || copies.find(c => !c.grade && !c.grading && c.cond === "NM") : null;
@@ -48,20 +49,18 @@ export function CardScreen({id, item}) {
     <div class="slab">
       <div class="slab-case">
         <div class=${"slab-label" + (foil ? " foil-" + foil : "")}>
-          <div class="slab-name">${cleanName(p.name)}</div>
+          <div class="slab-name">${cleanName(p.name)}${p.ja ? html`<small class="slab-ja" lang="ja">${p.ja}</small>` : null}</div>
           <div class="slab-grade">${copy && copy.grade ? copy.grade.g : copy ? copy.cond : p.kind === "sealed" ? "Sealed" : "NM"}<small>${copy && copy.grade ? companyName(copy.grade.co) : copy ? condName(copy.cond) : "Market"}</small></div>
-          <div class="slab-code">${[(copy && copy.print) || p.number || (p.goesWith ? "" : p.setCode), p.rarity || labelOf(p), showEd].filter(Boolean).join(" · ")}</div>
+          <div class="slab-code">${[p.number || p.setCode, version, p.rarity || labelOf(p), p.lang === "Japanese" ? "Japanese" : "", showEd && showEd !== "Normal" ? showEd : ""].filter(Boolean).join(" · ")}</div>
         </div>
         <${Sleeve} p=${p} size="big" eager/>
       </div>
       <div>
         <p class="price-big">${money(pr && pr.m)}</p>
         <p class="hint" style="margin:6px 0 0">${pr ? priceFrom(p, pr) + (copy && copy.cond !== "NM" ? ". Your " + condName(copy.cond).toLowerCase() + " copy: about " + money(pr.m * condFactor(copy.cond)) : "") : p.lang && p.lang !== "English" ? "No price for this yet." : "TCGplayer has no price for this yet."}</p>
-        ${p.twinOf ? html`<p class="hint twin-note">A European print. TCGplayer doesn't list European prints, so the photo and price here are the
-          North American card's, <a href=${"#/card/" + p.twinOf}>${p.twinNumber}</a>.</p>` : null}
         ${eds.length > 1 ? html`<div class="seg" style="margin-top:14px">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${showEd === e} onClick=${() => setEd(e)}>${e}</button>`)}</div>` : null}
         ${pr ? html`<div class="facts facts-4">
-          ${!p.lang || p.lang === "English" ? html`<div class="fact"><b>${money(pr.low)}</b><span>Lowest listing</span></div>` : null}
+          <div class="fact"><b>${money(pr.low)}</b><span>Lowest listing</span></div>
           ${fact("Yesterday", pr.d1)}${fact("A week ago", pr.d7)}${fact("A month ago", pr.d30)}
         </div>
         <${Spark} cls="chart" points=${[pr.d30, pr.d7, pr.d1, pr.m]} label="Price over the last month"/>
@@ -74,15 +73,16 @@ export function CardScreen({id, item}) {
             : html`<button class="btn" type="button" onClick=${() => toast("Added to your want list", put("wants", {id: uid(), pid: id, target: null, note: "", added: new Date().toISOString()}))}>Want it</button>`}
           <button class="btn btn-quiet" type="button" onClick=${() => setPhoto(true)}><${Icon} name="camera"/>${ownPhoto(p.id) ? "Your photo" : "Add your photo"}</button>
           ${!p.noPhoto && p.kind !== "sealed" ? html`<button class="btn btn-quiet" type="button" aria-pressed=${wrong} onClick=${markWrong}>${wrong ? "Undo wrong photo" : "Wrong photo"}</button>` : null}
-          ${!p.lang || p.lang === "English" ? html`<a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>`
-            : html`<a class="btn btn-quiet" href=${"https://yugipedia.com/index.php?search=" + encodeURIComponent(p.number || cleanName(p.name))} target="_blank" rel="noopener"><${Icon} name="link"/>Yugipedia</a>`}
+          ${p.id < 1e12 ? html`<a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>`
+            : html`<a class="btn btn-quiet" href=${"https://www.cardtrader.com/en/cards/search?q=" + encodeURIComponent(cleanName(p.name))} target="_blank" rel="noopener"><${Icon} name="link"/>CardTrader</a>`}
+          ${p.kind !== "sealed" ? html`<a class="btn btn-quiet" href=${scryfallUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>Scryfall</a>` : null}
           ${raw ? html`<button class="btn btn-quiet" type="button" onClick=${() => { setSetting("gradingPlan", [...new Set((db.settings.gradingPlan || []).concat(raw.id))]); go("insights/grading"); }}>Get it graded</button>` : null}
         </div>
         ${p.kind === "card" ? html`<${GradedPrices} p=${p} ed=${showEd}/>` : null}
         ${copies.length ? html`<div class="section-h"><h2>Your copies</h2><span class="hint">${plural(copies.reduce((t, c) => t + c.qty, 0), "card")}</span></div>
           <div class="rows">${copies.map(c => html`<button type="button" class="row" onClick=${() => setEditing(c)}>
             <span class="code">×${c.qty}</span>
-            <span><div class="row-title">${c.grade ? c.grade.co + " " + c.grade.g + (c.ed ? ", " + c.ed : "") : (c.ed || "Any edition") + ", " + condName(c.cond)}</div>
+            <span><div class="row-title">${c.grade ? c.grade.co + " " + c.grade.g + (c.ed ? ", " + c.ed : "") : (c.ed || "Any finish") + ", " + condName(c.cond)}</div>
               <div class="row-sub">${[c.print ? "Code on the card " + c.print : "", c.grading ? "At " + companyName(c.grading.co) + " since " + fmtDate(c.grading.sent) : c.stock ? "For sale in the shop" : c.place || "No place set", c.paid != null ? "paid " + money(c.paid) + " each" : "", c.grade && c.grade.cert ? "cert " + c.grade.cert : ""].filter(Boolean).join(" · ")}</div></span>
             <span class="row-end num">${money(copyValue(c, p) != null ? copyValue(c, p) * c.qty : null)}</span></button>`)}</div>` : null}
         ${p.kind === "card" ? html`<${InDecks} p=${p}/>` : null}
@@ -92,7 +92,7 @@ export function CardScreen({id, item}) {
     ${others.length ? html`<div class="section-h"><h2>Other printings</h2><span class="hint">${plural(others.length, "printing")}</span></div>
       <div class="cards" style="--cols:var(--add-cols,3)">${others.slice(0, 30).map(o => html`<a class="tile" key=${o.id} href=${"#/card/" + o.id}>
         <${Sleeve} p=${o} qty=${0}/>
-        <div class="tile-meta"><div class="tile-name">${o.number || o.setCode}</div><div class="tile-sub">${shortRarity(o.rarity)}</div><div class="tile-price">${money(priceOf(o)?.m)}</div></div></a>`)}</div>` : null}
+        <div class="tile-meta"><div class="tile-name">${o.number || o.setCode}</div><div class="tile-sub">${[versionOf(o.name).split(" · ")[0] || shortRarity(o.rarity), o.lang === "Japanese" ? "JP" : ""].filter(Boolean).join(" · ")}</div><div class="tile-price">${money(priceOf(o)?.m)}</div></div></a>`)}</div>` : null}
     ${adding ? html`<${AddSheet} p=${p} forShop=${adding === "shop"} onClose=${() => setAdding(false)}/>` : null}
     ${editing ? html`<${EditSheet} p=${p} c=${editing} onClose=${() => setEditing(null)}/>` : null}
     ${photo ? html`<${PhotoSheet} p=${p} onClose=${() => setPhoto(false)}/>` : null}`;
@@ -117,14 +117,13 @@ function EditSheet({p, c, onClose}) {
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitle">
       <div class="grabber"></div>
       <div class="sheet-head"><h2 id="editTitle">Your copy</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
-      ${eds.length > 1 ? html`<div class="field"><span>Edition</span><div class="seg">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e}</button>`)}</div></div>` : null}
+      ${eds.length > 1 ? html`<div class="field"><span>Finish</span><div class="seg">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e}</button>`)}</div></div>` : null}
       <div class="field"><span>Condition</span><div class="seg">${CONDITIONS.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${cond === k} title=${l} onClick=${() => setCond(k)}>${k}</button>`)}</div></div>
       <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:end">
         <div class="field"><span>How many</span><div class="stepper"><button type="button" aria-label="One fewer" onClick=${() => setQty(Math.max(1, qty - 1))}>−</button><output>${qty}</output><button type="button" aria-label="One more" onClick=${() => setQty(qty + 1)}>+</button></div></div>
         <label class="field"><span>Paid each</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${paid} onInput=${e => setPaid(e.target.value)}/></label>
       </div>
-      <${PlacePicker} value=${place} onChange=${setPlace} label="Where it's kept" placeholder="Like CORI binder"/>
-      ${p.kind !== "sealed" && !p.twinOf ? html`<${PrintCode} value=${print} onChange=${setPrint} number=${p.number}/>` : null}
+      <${PlacePicker} value=${place} onChange=${setPlace} label="Where it's kept" placeholder="Like Commander binder"/>
       ${p.kind === "card" ? html`<div class="field"><span>Graded (a slab)</span><div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px">
         <select class="input" aria-label="Grading company" value=${gco} onChange=${e => setGco(e.target.value)}><option value="">Not graded</option>${COMPANIES.map(x => html`<option value=${x.id}>${x.name}</option>`)}<option value="Other">Another company</option></select>
         <input class="input" aria-label="Grade" placeholder="Grade" disabled=${!gco} value=${gg} onInput=${e => setGg(e.target.value)}/></div></div>` : null}
@@ -134,7 +133,9 @@ function EditSheet({p, c, onClose}) {
 }
 
 // What graded copies sell for, from PriceCharting (eBay sales), for this printing and edition; and picking the match
-// yourself when Card Vault can't tell which of PriceCharting's listings it is
+// yourself when MTG Vault can't tell which of PriceCharting's listings it is
+// what to look a card up by on PriceCharting: its name (front face) and collector number, "Sheoldred, the Apocalypse 107"
+const pcQuery = p => (cleanName(p.name).split(" // ")[0] + " " + String(p.number || "").replace(/^[^-]*-0*/, "")).trim();
 function GradedPrices({p, ed}) {
   const pc = usePc();
   const key = pcKeyNow();
@@ -150,7 +151,7 @@ function GradedPrices({p, ed}) {
   }, [p.id, ed, key]);
   const k = pcKnown(p, ed), why = pcWhy(p, ed);
   const rows = k ? GRADE_LABELS.filter(([f]) => k[f] != null) : [];
-  const q = encodeURIComponent((cleanName(p.name) + " " + p.number).trim());
+  const q = encodeURIComponent(pcQuery(p));
   return html`<div class="section-h"><h2>Graded prices</h2><span class="hint">PriceCharting, eBay sales</span></div>
     ${!key ? html`<p class="hint" style="margin-top:0">Add your PriceCharting key in <a href="#/settings">Settings</a> to see what graded copies of this card sell for.</p>`
       : k && rows.length ? html`<div class="facts facts-4" style="margin-top:0">${rows.map(([f, l]) => html`<div class="fact"><b>${money(k[f])}</b><span>${l}</span></div>`)}</div>
@@ -161,7 +162,7 @@ function GradedPrices({p, ed}) {
     ${picking ? html`<${PickPc} p=${p} ed=${ed} onClose=${() => setPicking(false)}/>` : null}`;
 }
 function PickPc({p, ed, onClose}) {
-  const [q, setQ] = useState((cleanName(p.name) + " " + p.number).trim());
+  const [q, setQ] = useState(pcQuery(p));
   const [res, setRes] = useState(null);
   const [err, setErr] = useState("");
   const look = () => { setRes(null); setErr(""); pcSearch(q).then(setRes, e => setErr(e.badKey ? "PriceCharting didn't accept your key (Settings)." : "Couldn't reach PriceCharting just now.")); };
@@ -171,12 +172,12 @@ function PickPc({p, ed, onClose}) {
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pcTitle">
       <div class="grabber"></div>
       <div class="sheet-head"><h2 id="pcTitle">Which is it on PriceCharting?</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
-      <p class="hint" style="margin-top:0">${p.number} · ${p.rarity}${ed ? " · " + ed : ""}</p>
+      <p class="hint" style="margin-top:0">${[p.number, p.setName, versionOf(p.name), ed].filter(Boolean).join(" · ")}</p>
       <form style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:12px" onSubmit=${e => { e.preventDefault(); look(); }}>
         <input class="input" aria-label="Search PriceCharting" value=${q} onInput=${e => setQ(e.target.value)}/><button class="btn" type="submit">Search</button></form>
-      ${err ? html`<p class="hint">${err}</p>` : !res ? html`<p class="hint">Asking PriceCharting…</p>` : !res.length ? html`<p class="hint">Nothing found. Try fewer words, like just the card number.</p>`
+      ${err ? html`<p class="hint">${err}</p>` : !res ? html`<p class="hint">Asking PriceCharting…</p>` : !res.length ? html`<p class="hint">Nothing found. Try fewer words, like just the card's name.</p>`
         : html`<div class="rows">${res.slice(0, 20).map(it => html`<div class="row" key=${it.id} style="grid-template-columns:minmax(0,1fr) auto">
-          <span><div class="row-title" style="white-space:normal">${it.name}</div><div class="row-sub">${it.set.replace(/^yu-?gi-?oh\s*/i, "")}${it["10"] != null ? " · PSA 10 " + money(it["10"]) : ""}</div></span>
+          <span><div class="row-title" style="white-space:normal">${it.name}</div><div class="row-sub">${it.set.replace(/^magic\s*/i, "")}${it["10"] != null ? " · PSA 10 " + money(it["10"]) : ""}</div></span>
           <button class="btn btn-quiet" style="min-height:36px;padding:0 12px" type="button" onClick=${() => choose(it)}>This is it</button></div>`)}</div>`}
       <div class="btn-row"><button class="btn btn-quiet" type="button" onClick=${() => choose("none")}>It isn't on PriceCharting</button></div>
     </div>`;

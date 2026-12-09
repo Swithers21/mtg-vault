@@ -1,13 +1,13 @@
-// Filters for your cards: narrow down what's shown (only Japanese cards, only Secret Rares, only what's in Binder 2),
+// Filters for your cards: narrow down what's shown (only Japanese cards, only Mythics, only foils, only what's in Binder 2),
 // whatever order it's in. Kept between visits (settings.cardsFilter); each one in use shows as a chip to take it off.
 //   {lang: [...], rar: [...], set: [...], place: [...], ed: [...], cond: [...], min, max, flags: [...]}
-// Within one kind, any of what's picked; across kinds, all of them ("Japanese" and "Secret Rare": Japanese Secret Rares).
+// Within one kind, any of what's picked; across kinds, all of them ("Japanese" and "Mythic": Japanese Mythics).
 import {html, useState, useMemo, Icon, plural, shortRarity, fmtDate} from "../ui.js";
 import {rarityRank, setOf, setDateOf, CONDITIONS, condName} from "../data.js";
 import {ownPhoto} from "../photos.js";
 
-export const LANGUAGES = ["English", "Japanese", "Korean"];
-const LANG_EDS = new Set(["Japanese", "Korean"]);   // (a Japanese or Korean printing's "edition" is its language: not an edition to pick)
+export const LANGUAGES = ["English", "Japanese"];
+const LANG_EDS = new Set();   // (editions that are really a language: none in Magic, where a Japanese card is Normal or Foil too)
 const DAY = 864e5;
 // the yes-or-no ones: [key, chip, does a copy pass it ({item, p, value})]
 export const FLAGS = [
@@ -100,14 +100,14 @@ export function FilterSheet({list, value, onChange, onClose}) {
     <div class="sheet filter-sheet" role="dialog" aria-modal="true" aria-labelledby="filterTitle">
       <div class="grabber"></div>
       <div class="sheet-head"><h2 id="filterTitle">Filter your cards</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
-      ${section("Language", chips("lang", facets.lang), facets.lang.length > 1 || on("lang", "Japanese") || on("lang", "Korean"))}
+      ${section("Language", chips("lang", facets.lang), facets.lang.length > 1 || on("lang", "Japanese"))}
       ${section("Rarity", chips("rar", facets.rar, v => v || "No rarity"), facets.rar.length > 1)}
       ${section("Set", html`${facets.set.length > 8 ? html`<div class="search" style="margin:0 0 8px"><${Icon} name="search"/><input class="input" type="search" placeholder="Find a set" value=${setFind} onInput=${e => setSetFind(e.target.value)} aria-label="Find a set"/></div>` : null}
         <div class="rows filter-sets">${sets.slice(0, 40).map(([s, n, d]) => html`<button type="button" class="row" key=${s} aria-pressed=${on("set", s)} onClick=${() => toggle("set", s)}>
           <span class="filter-tick" aria-hidden="true">${on("set", s) ? "✓" : ""}</span><span><div class="row-title">${s}</div><div class="row-sub">${[d ? fmtDate(d) : "", plural(n, "card")].filter(Boolean).join(" · ")}</div></span></button>`)}</div>
         ${sets.length > 40 ? html`<p class="hint">${sets.length - 40} more: find them by name.</p>` : null}`, facets.set.length > 1)}
       ${section("Location", chips("place", facets.place, v => v || "No place"), facets.place.length > 1)}
-      ${section("Edition", chips("ed", facets.ed), facets.ed.length > 1)}
+      ${section("Finish", chips("ed", facets.ed), facets.ed.length > 1)}
       ${section("Condition", chips("cond", facets.cond, condName), facets.cond.length > 1)}
       <div class="field filter-field"><span>Value of each card</span><div class="filter-money">
         <input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$ from" aria-label="Value from" value=${f.min ?? ""} onInput=${e => onChange(Object.assign({}, f, {min: money(e.target.value)}))}/>

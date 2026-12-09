@@ -29,6 +29,9 @@ const isGap = k => typeof k === "string" && k.startsWith("gap:");
 const isHold = k => typeof k === "string" && k.startsWith("hold:");
 const isCenter = k => typeof k === "string" && k.startsWith("center:");
 const isCopy = k => typeof k === "string" && k.startsWith("copy:");
+const isFoil = k => typeof k === "string" && k.startsWith("foil:");
+// a card's pocket's key: its product id, or "foil:<product id>" for its foil (a master set with foils counted apart)
+export const cardKey = p => p.foil ? "foil:" + p.id : p.id;
 
 // the binder's pockets in order: [{key, card} | {key, card, copy: true} | {key, pack: product id} | {key, hold: true} |
 // {key, center: product id} | {key, gap: true}]. An
@@ -37,11 +40,11 @@ const isCopy = k => typeof k === "string" && k.startsWith("copy:");
 // before the first card, so pack art at the front stays at the front).
 export function arrange(cards, layout) {
   if (!cards) return [];
-  if (!layout || !layout.length) return cards.map(p => ({key: p.id, card: p}));
-  const byId = new Map(cards.map(p => [p.id, p]));
+  if (!layout || !layout.length) return cards.map(p => ({key: cardKey(p), card: p}));
+  const byId = new Map(cards.map(p => [cardKey(p), p]));
   const out = [], placed = new Set();
   for (const k of layout) {
-    if (typeof k === "number") {
+    if (typeof k === "number" || isFoil(k)) {
       const p = byId.get(k);
       if (p && !placed.has(k)) { out.push({key: k, card: p}); placed.add(k); }
     } else if (isCopy(k)) {
@@ -54,12 +57,13 @@ export function arrange(cards, layout) {
   }
   let before = null;
   for (const p of cards) {
-    if (!placed.has(p.id)) {
+    const k = cardKey(p);
+    if (!placed.has(k)) {
       const first = out.findIndex(s => s.card);
-      out.splice(before == null ? (first < 0 ? out.length : first) : out.findIndex(s => s.key === before) + 1, 0, {key: p.id, card: p});
-      placed.add(p.id);
+      out.splice(before == null ? (first < 0 ? out.length : first) : out.findIndex(s => s.key === before) + 1, 0, {key: k, card: p});
+      placed.add(k);
     }
-    before = p.id;
+    before = k;
   }
   return out;
 }
@@ -133,11 +137,13 @@ export function pasted(list, keys, at, clip) {
 // one more, in binder order. owned: product id -> how many you have
 export function filled(slots, owned) {
   const copies = new Map(), out = new Map();
+  // (owned: how many copies fill each kind of pocket, sets.js ownedKeys: any copy, a foil one, a non-foil one)
+  const want = p => p.foil ? "f" + p.id : p.foilTwin ? "n" + p.id : p.id;
   for (const s of slots) {
     if (!s.card) continue;
     let need = 1;
     if (s.copy) { const n = (copies.get(s.card.id) || 0) + 1; copies.set(s.card.id, n); need = 1 + n; }
-    out.set(s.key, (owned.get(s.card.id) || 0) >= need);
+    out.set(s.key, (owned.get(want(s.card)) || 0) >= need);
   }
   return out;
 }
@@ -155,7 +161,7 @@ export function pocketName(slot) {
 }
 
 // ---------- pack art cut to fill a pocket, the way a pack is trimmed around a card ----------
-const CARD = 59 / 86;        // a card, width over height
+const CARD = 63 / 88;        // a card, width over height
 const PACK = 0.56;           // a booster pack: TCGplayer's photo shows it the photo's full height, in the middle
 const CARD_OF_PACK = 0.84;   // a card is about 84% as wide as a pack
 export const FIT_LIMITS = {z: [CARD_OF_PACK, 2.5]};
@@ -265,7 +271,7 @@ export function BinderSheet({list, onClose, onArrange}) {
       ${list.view === "flip" ? html`${swatches("binder", "Binder", BINDER_COLOURS, look.binder)}${swatches("page", "Pages", PAGE_COLOURS, look.page)}${swatches("sleeve", "Sleeves", SLEEVE_COLOURS, look.sleeve)}` : null}
       <button class="btn btn-ink" type="button" onClick=${onArrange}><${Icon} name="binder"/>Arrange the pockets</button>
       <a class="btn" href=${"#/print/" + list.id} onClick=${onClose}><${Icon} name="print"/>Print placeholders</a>
-      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket. Tap a pack art and Copy to paste it in more pockets. Print placeholders: card-sized stand-ins for the pockets, each card's photo with its rarity and number, in this order.</p>
+      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket. Tap a pack art and Copy to paste it in more pockets. Print placeholders: card-sized stand-ins for the pockets, each card's photo with its rarity and number, in this order.</p>
       ${(list.skip || []).length ? html`<button class="btn btn-quiet" type="button" onClick=${() => { toast("Put back " + plural(list.skip.length, "card"), put("lists", Object.assign({}, list, {skip: []}))); onClose(); }}>Put back ${plural(list.skip.length, "left-out card")}</button>` : null}
       ${list.layout ? html`<button class="btn btn-quiet" type="button" onClick=${reset}>Back to the set's order</button>
         <p class="hint">Every card in number order again, without the pack art and empty spots.</p>` : null}
@@ -384,11 +390,11 @@ function IdleBar({clip, onPaste, onAddPack, onAddCenter, onAddGap, onUndo, onDon
   if (adding) return html`<div class="arrange-bar" role="status">
     <span>Add to the binder:</span>
     <span class="arrange-actions">${clip ? html`<button type="button" onClick=${pick(onPaste)}>Paste ${clip.what}</button>` : null}
-      <button type="button" onClick=${pick(onAddPack)}>Pack art</button><button type="button" onClick=${pick(onAddCenter)}>Field center</button>
+      <button type="button" onClick=${pick(onAddPack)}>Pack art</button>
       <button type="button" onClick=${pick(onAddGap)}>Empty spot</button><button type="button" onClick=${() => setAdding(false)}>Cancel</button></span></div>`;
   return html`<div class="arrange-bar" role="status">
     <span>Hold a card and drag it, or tap it then tap where it goes.</span>
-    <span class="arrange-actions"><button type="button" aria-label="Add pack art, a field center or an empty spot" onClick=${() => setAdding(true)}><${Icon} name="plus"/>Add</button>
+    <span class="arrange-actions"><button type="button" aria-label="Add pack art or an empty spot" onClick=${() => setAdding(true)}><${Icon} name="plus"/>Add</button>
       ${onUndo ? html`<button type="button" onClick=${onUndo}>Undo</button>` : null}<button type="button" class="arrange-done" onClick=${onDone}>Done</button></span></div>`;
 }
 
@@ -518,7 +524,7 @@ export function FlipBinder({pages, per, cols, pocket, look}) {
   const [turn, setTurn] = useState(null);          // a page turning: {dir: 1 forward, -1 back; go: under way}
   const s = Math.min(at, spreads.length - 1), swipe = useRef(null), flipRef = useRef(null);
   // (the spread's shape: two pages of card-shaped pockets, so it fits the screen the way a binder would)
-  const rows = Math.ceil(per / cols), pw = cols * 59 + (cols - 1) * 5 + 14, ph = rows * 86 + (rows - 1) * 5 + 14;
+  const rows = Math.ceil(per / cols), pw = cols * 63 + (cols - 1) * 5 + 14, ph = rows * 88 + (rows - 1) * 5 + 14;
   const flip = dir => {
     const to = s + dir;
     if (turn || to < 0 || to >= spreads.length) return;

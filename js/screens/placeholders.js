@@ -3,10 +3,10 @@
 // white label and its number on a black one. In the binder's own order. When the binder has nine pockets a page and
 // every card is printed, each sheet is a binder page (pack art and empty spots left blank to match); otherwise each
 // placeholder says which page and pocket it goes in.
-import {html, useState, useEffect, useRef, useMemo, Icon, cleanName, labelOf, photosOf, plural} from "../ui.js";
+import {html, useState, useEffect, useRef, useMemo, Icon, cleanName, labelOf, photosOf, plural, versionOf} from "../ui.js";
 import {useDb} from "../store.js";
 import {useProducts} from "../data.js";
-import {useChecklist} from "./sets.js";
+import {useChecklist, ownedKeys} from "./sets.js";
 import {arrange, filled, perOf} from "./binder.js";
 import {back} from "../nav.js";
 
@@ -30,9 +30,9 @@ export function sheetsOf(slots, full, have, only, per) {
   for (let i = 0; i < cells.length; i += 9) sheets.push(cells.slice(i, i + 9));
   return {sheets, mirror, count: cells.filter(c => c.s).length};
 }
-// what the white label says: the printing's rarity, in full ("Quarter Century Secret Rare"); and how big, so the
-// longest still fit across the card
-export const rarityOf = (p, center) => center ? "Field Center" : !p ? "" : p.rarity || labelOf(p);
+// what the white label says: the printing's version and rarity ("Borderless Mythic", "Foil Showcase Rare"); and how
+// big, so the longest still fit across the card
+export const rarityOf = (p, center) => !p ? "" : [p.foil ? "Foil" : "", versionOf(p.name).split(" · ")[0], p.rarity || labelOf(p)].filter(Boolean).join(" ");
 export const rarityPt = t => t.length <= 15 ? 13 : t.length <= 19 ? 11.5 : t.length <= 23 ? 10 : 8.5;
 
 // a card's photo, the sharpest TCGplayer has (then the others, as on the screen); a drawn stand-in if none loads.
@@ -77,7 +77,7 @@ export function PrintScreen({id}) {
   const [paper, setPaper] = useState(() => readLocal(PAPER_KEY, "letter") === "a4" ? "a4" : "letter");
   const slots = useMemo(() => arrange(cards, list && list.layout), [cards, list && list.layout]);
   const prods = useProducts(slots.filter(s => s.center).map(s => s.center));
-  const counts = useMemo(() => { const m = new Map(); for (const x of store.items) if (!x.stock && x.qty > 0) m.set(x.pid, (m.get(x.pid) || 0) + x.qty); return m; }, [store.items]);
+  const counts = useMemo(() => ownedKeys(store.items), [store.items]);
   const full = useMemo(() => filled(slots, counts), [slots, counts]);
   const per = perOf(list);
   const {sheets, mirror, count} = useMemo(() => sheetsOf(slots, full, pid => (counts.get(pid) || 0) > 0, only, per), [slots, full, counts, only, per]);

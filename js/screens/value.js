@@ -1,4 +1,4 @@
-// Your collection's value over time: a line of what it was worth each day Card Vault was opened (on either device),
+// Your collection's value over time: a line of what it was worth each day MTG Vault was opened (on either device),
 // and before that an estimate from TCGplayer's prices a day, a week and a month back for the cards you had then. Over
 // a month, three months, a year or everything: how much it changed, how much of that is cards you added and how much
 // prices moving, and the day-by-day numbers. Tap or drag along the line to read a day.
@@ -68,12 +68,12 @@ export function ValueView() {
       ${ch ? html`<span class=${"num " + (ch.change >= 0 ? "gain" : "loss")}>${signed(ch.change)}${ch.from.v ? " (" + (ch.change >= 0 ? "+" : "") + Math.round(100 * ch.change / ch.from.v) + "%)" : ""}</span>
         <span class="hint">since ${fmtDate(ch.from.day)}</span>` : null}</div>` : null}
     <${ValueChart} pts=${pts}/>
-    ${pts.length < 2 ? html`<p class="hint">The line fills in as you open Card Vault each day.</p>` : null}
+    ${pts.length < 2 ? html`<p class="hint">The line fills in as you open MTG Vault each day.</p>` : null}
     ${ch ? html`<div class="facts value-facts">
       <div class="fact"><b class=${ch.added >= 0 ? "" : "loss"}>${signed(ch.added) || "$0.00"}</b><span>cards you added since ${fmtDate(ch.from.day)}</span></div>
       <div class="fact"><b class=${ch.prices >= 0 ? "gain" : "loss"}>${signed(ch.prices) || "$0.00"}</b><span>prices moving${ch.prices < 0 ? ", and cards that left" : ""}</span></div>
       ${hi ? html`<div class="fact"><b>${moneyBig(hi.v)}</b><span>its highest, ${fmtDate(hi.day)}</span></div>` : null}</div>` : null}
-    ${line.some(x => x.est) ? html`<p class="hint value-note">The dashed part is an estimate: the cards you had then, at TCGplayer's prices from those days. From ${fmtDate((line.find(x => !x.est) || {day: now}).day)} on, it's what Card Vault worked out each day you opened it.</p>` : null}
+    ${line.some(x => x.est) ? html`<p class="hint value-note">The dashed part is an estimate: the cards you had then, at TCGplayer's prices from those days. From ${fmtDate((line.find(x => !x.est) || {day: now}).day)} on, it's what MTG Vault worked out each day you opened it.</p>` : null}
     <p class="hint"><a href="#/insights/movers">Which cards moved it most</a></p>
     ${pts.length ? html`<button class="link" type="button" onClick=${() => setTable(!table)} aria-expanded=${table}>${table ? "Hide the numbers" : "Show the numbers"}</button>` : null}
     ${table ? html`<table class="value-table"><thead><tr><th scope="col">Day</th><th scope="col">Worth</th></tr></thead>

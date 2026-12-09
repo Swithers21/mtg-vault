@@ -1,0 +1,117 @@
+name: Nightly prices and website
+
+# Every evening, after TCGplayer's prices refresh on TCGCSV: the tests, then today's Magic prices (TCGplayer), the
+# Japanese cards (Scryfall's list, weekly; CardTrader's prices, with the CARDTRADER_TOKEN secret), the tournament decks
+# (MTGODecklistCache, named by MTGOFormatData), and the website published with them. A push to main publishes too.
+#
+# Before the first run: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+
+on:
+  schedule:
+    - cron: "23 22 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the test browser
+        run: |
+          python -m pip install --quiet playwright==1.63.0 pillow
+          python -m playwright install --with-deps chromium > /dev/null
+
+      # The tests (tests/ folder) check the data builders, the app in a real browser, and the camera's reader. If one
+      # fails, nothing is published and yesterday's website stays.
+      - name: Run the tests
+        run: cd tests && python -m unittest discover -v
+
+      - name: Bring back the card lists and price history kept so far
+        uses: actions/cache/restore@v4
+        with:
+          path: work/cache
+          key: tcgcsv-${{ github.run_id }}
+          restore-keys: tcgcsv-
+
+      - name: Today's TCGplayer prices
+        run: python tools/update_tcgcsv.py work
+
+      - name: Keep the card lists and price history for tomorrow
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: work/cache
+          key: tcgcsv-${{ github.run_id }}
+
+      - name: The app's card data
+        run: python tools/build_data.py work/tcgplayer-data.json _site/data
+
+      - name: Bring back the Japanese card list and prices kept so far
+        uses: actions/cache/restore@v4
+        with:
+          path: work/ja
+          key: ja-${{ github.run_id }}
+          restore-keys: ja-
+
+      - name: Japanese cards (Scryfall) and their prices (CardTrader)
+        continue-on-error: true
+        env:
+          CARDTRADER_TOKEN: ${{ secrets.CARDTRADER_TOKEN }}
+        run: python tools/build_ja.py _site/data work/ja
+
+      - name: Keep the Japanese card list and prices for tomorrow
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: work/ja
+          key: ja-${{ github.run_id }}
+
+      - name: Tournament decks
+        continue-on-error: true
+        run: |
+          this=$(date -u +%Y/%m); last=$(date -u -d "$(date -u +%Y-%m-15) -1 month" +%Y/%m)
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/Jiliac/MTGODecklistCache work/decks
+          (cd work/decks && git sparse-checkout set --no-cone "Tournaments/mtgo.com_limited_data/$this/" "Tournaments/mtgo.com_limited_data/$last/" "Tournaments/melee.gg/$this/" "Tournaments/melee.gg/$last/")
+          git clone -q --depth 1 https://github.com/Badaro/MTGOFormatData work/formats
+          python tools/build_decks.py work/decks work/formats _site/data 30
+
+      - name: Put the website together
+        run: |
+          for f in index.html app.css sw.js manifest.webmanifest; do cp "$f" _site/; done
+          cp -r js vendor fonts icons _site/
+          ls -la _site _site/data
+
+      - name: Look the website over before publishing
+        run: python tools/check_site.py _site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -90,8 +90,9 @@ class Format:
             pass
 
     def color(self, main, side):
+        # (the main deck's colours: a blue card in the sideboard doesn't make a red deck Izzet)
         cs = set()
-        for n in list(main) + list(side):
+        for n in main:
             cs.update(self.nonland.get(n, ""))
         if not cs:
             for n in main:

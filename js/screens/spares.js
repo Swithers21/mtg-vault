@@ -1,8 +1,8 @@
 // Spare copies: the copies in your collection beyond what you keep, to move into the shop's stock and sell. You keep
 // one of each card (or two, or three: your choice), and one more for each master set or checklist it's in (each a
 // binder of its own) and each extra copy of it in a binder layout; or, for a card, however many you say. Graded copies,
-// and copies away being graded, are kept and never moved; of the rest, the best are kept (near mint first, then 1st
-// Edition, then one with a place, then the one you've had longest) and the others are the spares. How many you keep
+// and copies away being graded, are kept and never moved; of the rest, the best are kept (near mint first, then
+// foil, then one with a place, then the one you've had longest) and the others are the spares. How many you keep
 // is shared between your devices (store.js: "keep": {base, cards: {pid: n}}).
 import {html, useState, useEffect, useMemo, useRef, Icon, Sleeve, money, moneyBig, plural, cleanName, shortRarity, toast, uid} from "../ui.js";
 import {db, useDb, put, remove, setSetting} from "../store.js";
@@ -10,10 +10,10 @@ import {useProducts, useDataInfo, copyValue, CONDITIONS} from "../data.js";
 import {checklistOf} from "./sets.js";
 import {back} from "../nav.js";
 
-const ED_RANK = ["1st Edition", "Limited", "Unlimited", "Normal"];
+const ED_RANK = ["Foil", "Etched", "Normal"];
 const rank = (list, v) => { const i = list.indexOf(v); return i < 0 ? list.length : i; };
 const CONDS = CONDITIONS.map(c => c[0]);
-// (which of your copies to keep first: the best condition, 1st Edition, one with a place, the one you've had longest)
+// (which of your copies to keep first: the best condition, a foil, one with a place, the one you've had longest)
 const keepFirst = (a, b) => rank(CONDS, a.cond) - rank(CONDS, b.cond) || rank(ED_RANK, a.ed || "") - rank(ED_RANK, b.ed || "") ||
   (b.place ? 1 : 0) - (a.place ? 1 : 0) || String(a.added || "").localeCompare(String(b.added || ""));
 const raw = x => !x.grade && !x.grading;

@@ -1,6 +1,6 @@
 // Grading companies: who they are, their service levels (fee per card, the highest declared value each takes, the wait
 // in business days), and which level a card would go at. Their price lists are built in as of the day they were last
-// checked by hand; the website's nightly job reads each company's own page (grading_fees.py) and ../grading-fees.json
+// checked by hand; Card Vault's nightly job reads each company's own page (grading_fees.py) and /card-vault/grading-fees.json (the same site)
 // puts today's fees, pauses and new levels on top.
 import {round2} from "./ui.js";
 
@@ -70,7 +70,7 @@ const BUILT_IN = {
 let live = null, tables = null;
 const subs = new Set();
 export const onFees = f => { subs.add(f); return () => subs.delete(f); };
-export const feesReady = fetch(new URL("../../grading-fees.json", import.meta.url), {cache: "no-cache"})
+export const feesReady = fetch(new URL("/card-vault/grading-fees.json", import.meta.url), {cache: "no-cache"})
   .then(r => r.ok ? r.json() : null).catch(() => null)
   .then(j => { live = j && j.companies ? j : null; tables = null; subs.forEach(f => f()); return !!live; });
 const levelKey = name => String(name || "").toLowerCase().replace(/[^a-z0-9$]+/g, " ").trim();

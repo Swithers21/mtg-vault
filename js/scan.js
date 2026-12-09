@@ -5,7 +5,7 @@
 // the smallest rectangle round
 // it. Each is measured: where its middle is, how wide and tall it is, and how far it's turned. A picture that's all
 // card (cropped tight already) has none found, and is used whole.
-export const CARD = 59 / 86;   // (a Yu-Gi-Oh! card's width to its height)
+export const CARD = 63 / 88;   // (a Magic card's width to its height: 63 by 88 mm)
 const LOOK = 1000;             // (looked for on a copy about this big: quick, and plenty to find a card on. Each of its
                                // pixels is the one of the picture's it stands for that's least like the background, so
                                // a card's thin dark rim still shows: a pale card, like a token, is found by it)

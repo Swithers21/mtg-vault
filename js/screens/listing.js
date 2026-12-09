@@ -6,7 +6,7 @@ import {html, useState, Icon, money, plural, cleanName, toast, round2, today} fr
 import {db, useDb, put, setSetting} from "../store.js";
 import {useProducts, copyValue, condName} from "../data.js";
 
-const TWIN = 1000000000;   // (European prints: not TCGplayer's products, so not in SortSwift's file)
+const TWIN = 1000000000;   // (above this, not TCGplayer's products: Japanese printings from Scryfall. Not in SortSwift's file)
 // how many of a stock copy haven't gone out in a file yet
 export const unlisted = x => Math.max(0, x.qty - Math.min(x.qty, x.listed || 0));
 // a stock copy after n of it are sold (or taken out): fewer of it out in files too
@@ -29,10 +29,10 @@ const askFor = (x, p, pct) => { const v = p ? copyValue(x, p) : null; return v =
 // the file's lines: [{x, p, qty, ask}] → its text
 export function sortSwiftFile(lines) {
   return csv([["productId", "condition", "language", "printing", "quantity", "price", "cost"]].concat(lines.map(l =>
-    [l.x.pid, l.x.cond || "NM", "EN", l.x.ed || "Normal", l.qty, l.ask == null ? "" : l.ask.toFixed(2), l.x.paid == null ? "" : (+l.x.paid).toFixed(2)])));
+    [l.x.pid, l.x.cond || "NM", l.p && l.p.lang === "Japanese" ? "JP" : "EN", l.x.ed || "Normal", l.qty, l.ask == null ? "" : l.ask.toFixed(2), l.x.paid == null ? "" : (+l.x.paid).toFixed(2)])));
 }
 export function spreadsheetFile(lines) {
-  return "﻿" + csv([["Card", "Number", "Set", "Rarity", "Edition", "Condition", "Graded", "Quantity", "Market price each", "Your price each", "Paid each", "TCGplayer page"]].concat(lines.map(l => {
+  return "﻿" + csv([["Card", "Number", "Set", "Rarity", "Finish", "Condition", "Graded", "Quantity", "Market price each", "Your price each", "Paid each", "TCGplayer page"]].concat(lines.map(l => {
     const p = l.p, v = p ? copyValue(l.x, p) : null, g = l.x.grade;
     return [p ? cleanName(p.name) : "", p ? p.number || "" : "", p ? p.setName || "" : "", p ? p.rarity || "" : "", l.x.ed || "", condName(l.x.cond), g ? g.co + " " + g.g : "",
       l.qty, v == null ? "" : v.toFixed(2), l.ask == null ? "" : l.ask.toFixed(2), l.x.paid == null ? "" : (+l.x.paid).toFixed(2), l.x.pid < TWIN ? "https://www.tcgplayer.com/product/" + l.x.pid : ""];

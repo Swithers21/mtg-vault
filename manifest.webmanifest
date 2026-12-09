@@ -1,7 +1,7 @@
 {
-  "name": "Card Vault",
-  "short_name": "Card Vault",
-  "description": "Your Yu-Gi-Oh! cards: what you own and what it's worth, master sets, the hunt, and the shop.",
+  "name": "MTG Vault",
+  "short_name": "MTG Vault",
+  "description": "Your Magic: The Gathering cards: what you own and what it's worth, master sets, decks, the hunt, and the shop.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

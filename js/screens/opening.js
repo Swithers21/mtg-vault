@@ -18,11 +18,13 @@ async function whatsInside(p) {
   const me = m.sealed.find(x => x.id === p.id);
   const kind = me ? me.sealedKind : /\bcase\b/i.test(p.name) ? "case" : /\bpack\b/i.test(p.name) ? "pack" : /box|display/i.test(p.name) ? "box" : "other";
   if (kind === "pack" || kind === "sleeved") return {kind, pack: p};
-  const first = /1st/i.test(p.name), packs = m.sealed.filter(x => x.sealedKind === "pack");
-  return {kind, pack: packs.find(x => /1st/i.test(x.name) === first) || packs[0] || null};
+  // (a Collector Booster display's packs are Collector Boosters; a Play Booster display's, Play Boosters)
+  const boost = name => (/(collector|play|draft|set|jumpstart) booster/i.exec(name) || [])[1] || "";
+  const want = boost(p.name).toLowerCase(), packs = m.sealed.filter(x => x.sealedKind === "pack" && !/sample|omega/i.test(x.name));
+  return {kind, pack: packs.find(x => boost(x.name).toLowerCase() === want) || packs[0] || null};
 }
-// the edition of the cards in it, from its name ("[1st Edition]")
-const edOfName = name => /1st edition/i.test(name) ? "1st Edition" : /unlimited/i.test(name) ? "Unlimited" : /\blimited\b/i.test(name) ? "Limited" : "";
+// the finish most of the cards in it have, from its name: a Collector Booster's are foil
+const edOfName = name => /collector/i.test(name) ? "Foil" : "Normal";
 // a pulled card's edition: the opening's, if the card comes in it
 const edFor = (b, p) => { const eds = editionsOf(p); return eds.includes(b.ed) ? b.ed : eds[0] || ""; };
 const loose = kind => kind === "pack" || kind === "sleeved";
@@ -56,7 +58,7 @@ export function OpenSheet({p, copy, onClose}) {
   const before = store.breaks.filter(b => b.pid === p.id && !b.loose).sort((a, b) => String(b.started).localeCompare(String(a.started)))[0];
   const [count, setCount] = useState("");
   const [paid, setPaid] = useState(copy.paid == null ? "" : String(copy.paid));
-  const [ed, setEd] = useState(edOfName(p.name) || copy.ed || "1st Edition");
+  const [ed, setEd] = useState(edOfName(p.name));
   const [place, setPlace] = useState((store.settings.lastAdd || {}).place || "");
   const [mode, setMode] = useState(store.settings.openMode === "packs" ? "packs" : "all");
   useEffect(() => {
@@ -102,8 +104,9 @@ export function OpenSheet({p, copy, onClose}) {
             onInput=${e => setCount(e.target.value)} aria-label="Packs in it" style="max-width:9rem"/></label>`}
         <label class="field"><span>${isLoose ? "What you paid a pack" : "What you paid for it"} (optional)</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$"
           value=${paid} onInput=${e => setPaid(e.target.value)} style="max-width:12rem"/></label>
-        <div class="field"><span>Edition of the cards</span><div class="seg">${["1st Edition", "Unlimited"].concat(ed && !["1st Edition", "Unlimited"].includes(ed) ? [ed] : []).map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e}</button>`)}</div></div>
-        <${PlacePicker} value=${place} onChange=${setPlace} label="Where the cards you pull go (optional)" placeholder="Like BLMM binder"/>
+        <div class="field"><span>Most of the cards are</span><div class="seg">${["Normal", "Foil"].map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e === "Normal" ? "Non-foil" : "Foil"}</button>`)}</div></div>
+        <p class="hint" style="margin:-6px 0 14px">A foil pulled from a non-foil pack: tap “Next one's foil” before you put it in.</p>
+        <${PlacePicker} value=${place} onChange=${setPlace} label="Where the cards you pull go (optional)" placeholder="Like Duskmourn binder"/>
         <div class="field"><span>Putting in what you pulled</span><div class="seg" role="group" aria-label="Putting in what you pulled">
           <button type="button" class="chip" aria-pressed=${mode === "all"} onClick=${() => setMode("all")}>All together</button>
           <button type="button" class="chip" aria-pressed=${mode === "packs"} onClick=${() => setMode("packs")}>Pack by pack</button></div>
@@ -113,7 +116,7 @@ export function OpenSheet({p, copy, onClose}) {
     </div>`;
 }
 
-// ---------- finding the card you pulled: the set's cards, by name, number ("45" for BLMM-EN045) or rarity ----------
+// ---------- finding the card you pulled: the set's cards, by name, number ("107" for DSK-107) or rarity ----------
 const bare = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 export function findIn(list, text) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -163,6 +166,7 @@ export function OpeningScreen({id}) {
   const [missed, setMissed] = useState(false);  // (done: putting in a card you missed)
   const [setList, setSetList] = useState(null);
   const [found, setFound] = useState([]);
+  const [foilNext, setFoilNext] = useState(false);   // (the next card put in is a foil)
   const [cam, setCam] = useState(false);
   const input = useRef(null);
   useEffect(() => {
@@ -189,9 +193,12 @@ export function OpeningScreen({id}) {
   const shown = b.done ? mine.sort((x, y) => (valueOf(y, prods) - valueOf(x, prods)) || x.pid - y.pid) : mine.reverse();
   const save = changes => put("breaks", Object.assign({}, db.breaks.find(x => x.id === b.id), changes));
   const add = (p, quiet) => {
-    const undo = changePull(b.id, {pid: p.id, ed: edFor(b, p), pack: cur}, 1);
+    // (the next one's foil: a foil from a non-foil pack, its foil finish if it has one; then back to the pack's)
+    const ed = foilNext && editionsOf(p).includes("Foil") ? "Foil" : edFor(b, p);
+    if (foilNext) setFoilNext(false);
+    const undo = changePull(b.id, {pid: p.id, ed, pack: cur}, 1);
     if (quiet) return;                                  // (from the camera: it says so itself, and stays open)
-    toast("Added " + cleanName(p.name) + (byPack ? " to pack " + cur : ""), undo);
+    toast("Added " + cleanName(p.name) + (ed === "Foil" && b.ed !== "Foil" ? " (foil)" : "") + (byPack ? " to pack " + cur : ""), undo);
     setText("");
     if (input.current) input.current.focus();
   };
@@ -254,8 +261,9 @@ export function OpeningScreen({id}) {
         <span class="hint">of ${b.packsIn}${b.packsIn - b.opened ? "; the other " + plural(b.packsIn - b.opened, "pack") + " go back in your collection when you're done" : ""}</span></div>` : null}
     ${b.done && !missed ? html`<p class="hint" style="margin:14px 0 0"><button class="link" type="button" onClick=${() => setMissed(true)}>Put in a card you missed</button></p>` : html`
     <div class="search search-with-cam" style="margin:14px 0 10px"><${Icon} name="search"/><input class="input" type="search" ref=${input} enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-      autofocus=${missed} placeholder=${everywhere ? "Any card: name or code" : "Card name or number, like 45"} aria-label="Find a card you pulled" value=${text} onInput=${e => setText(e.target.value)}/>
+      autofocus=${missed} placeholder=${everywhere ? "Any card: name or number" : "Card name or number, like 107"} aria-label="Find a card you pulled" value=${text} onInput=${e => setText(e.target.value)}/>
       <button class="icon-btn search-cam" type="button" aria-label="Read a pulled card's code with the camera" onClick=${() => setCam(true)}><${Icon} name="camera"/></button></div>
+    ${b.ed !== "Foil" ? html`<div class="seg" style="margin:0 0 8px"><button type="button" class="chip" aria-pressed=${foilNext} onClick=${() => setFoilNext(!foilNext)}>Next one's foil</button></div>` : null}
     <p class="hint" style="margin:0 0 10px">${everywhere ? html`Searching every set. <button class="link" type="button" onClick=${() => setEverywhere(false)}>Just ${box ? box.setName : "this set"}</button>`
       : html`Searching ${box ? box.setName : "this set"}. <button class="link" type="button" onClick=${() => setEverywhere(true)}>Search every set</button>`}</p>`}
     ${found.length ? html`<div class="rows pull-found">${found.map(p => html`<button type="button" class="row" key=${p.id} onClick=${() => add(p)} aria-label=${"Add " + cleanName(p.name) + " " + (p.number || "") + " " + (p.rarity || "")}>
@@ -275,7 +283,7 @@ export function OpeningScreen({id}) {
       ${!b.done && !b.pulls.length ? html`<button class="btn btn-quiet" type="button" onClick=${putBack}>Put it back unopened</button>` : null}
       ${b.done ? html`<button class="btn btn-quiet" type="button" onClick=${forget}><${Icon} name="trash"/>Remove this opening</button>` : null}
     </div>
-    ${b.done && b.left && b.left.qty ? html`<p class="hint">${plural(b.left.qty, "pack")} left unopened${b.left.item ? ", back in your collection" : " (Card Vault has no single pack of this set to put back)"}.</p>` : null}
+    ${b.done && b.left && b.left.qty ? html`<p class="hint">${plural(b.left.qty, "pack")} left unopened${b.left.item ? ", back in your collection" : " (MTG Vault has no single pack of this set to put back)"}.</p>` : null}
     ${cam ? html`<${CameraSheet} title=${byPack ? "Pack " + cur + ": what you pulled" : "What you pulled"} keepOpen onPick=${p => add(p, true)} onClose=${() => setCam(false)}/>` : null}`;
 }
 const valueOf = (x, prods) => { const p = prods.get(x.pid), pr = p && priceOf(p, x.ed); return pr && pr.m != null ? round2(pr.m * x.qty) : 0; };

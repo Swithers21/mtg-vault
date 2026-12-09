@@ -1,4 +1,4 @@
-// Card Vault Wrapped: your year in cards, a screen at a time, like a story: the cards you added and what the
+// MTG Vault Wrapped: your year in cards, a screen at a time, like a story: the cards you added and what the
 // collection's worth; your top addition and your rarest card; the boxes you opened and your best pull; master sets
 // and checklists; the card you have most of; the decks your cards make; the shop's year. Then a picture of it all to
 // share. Shown from December to the end of January (a banner on your cards), and any time from Settings.
@@ -164,9 +164,9 @@ function Story({facts}) {
 // ---------- each screen ----------
 const Big = ({children, cls}) => html`<div class=${"wrap-big " + (cls || "")}>${children}</div>`;
 function Intro({f}) {
-  return html`<div class="wrap-kicker">Card Vault Wrapped</div><${Big} cls="foil-text">${f.year}<//>
+  return html`<div class="wrap-kicker">MTG Vault Wrapped</div><${Big} cls="foil-text">${f.year}<//>
     <h1 class="wrap-title">Your year in cards</h1>
-    ${f.late ? html`<p class="wrap-p">Since you started Card Vault on ${dayWords(f.start)}.</p>` : null}
+    ${f.late ? html`<p class="wrap-p">Since you started MTG Vault on ${dayWords(f.start)}.</p>` : null}
     <p class="wrap-hint">Tap to go on</p>`;
 }
 function Collection({f}) {
@@ -226,7 +226,7 @@ function Share({f}) {
   const share = async () => {
     setBusy(true); setMsg("");
     try {
-      const blob = await sharePicture(f), name = "Card Vault Wrapped " + f.year + ".png";
+      const blob = await sharePicture(f), name = "MTG Vault Wrapped " + f.year + ".png";
       const file = typeof File === "function" ? new File([blob], name, {type: "image/png"}) : null;
       if (file && navigator.canShare && navigator.canShare({files: [file]})) {
         await navigator.share({files: [file], title: "My " + f.year + " in cards"});
@@ -280,7 +280,7 @@ export async function sharePicture(f) {
   sg.globalCompositeOperation = "source-in"; sg.fillStyle = foil; sg.fillRect(0, 0, W, 760);
   g.globalAlpha = 0.2; g.drawImage(sheen, 0, 0); g.globalAlpha = 1;
   g.fillStyle = "#AEB4C0"; g.font = "600 46px Barlow, sans-serif"; g.textBaseline = "alphabetic";
-  g.fillText("Card Vault Wrapped", 96, 230);
+  g.fillText("MTG Vault Wrapped", 96, 230);
   g.fillStyle = foil; g.font = "800 300px 'Barlow Condensed', sans-serif";
   g.fillText(f.year, 88, 500);
   g.fillStyle = "#F5F6F8"; g.font = "700 74px 'Barlow Condensed', sans-serif";
@@ -298,7 +298,7 @@ export async function sharePicture(f) {
     g.strokeStyle = "rgba(255,255,255,.1)"; g.lineWidth = 2; g.beginPath(); g.moveTo(96, y + 104); g.lineTo(W - 96, y + 104); g.stroke();
     y += 140;
   }
-  g.fillStyle = "#6F7686"; g.font = "500 34px Barlow, sans-serif"; g.fillText("Made with Card Vault", 96, H - 96);
+  g.fillStyle = "#6F7686"; g.font = "500 34px Barlow, sans-serif"; g.fillText("Made with MTG Vault", 96, H - 96);
   return new Promise((resolve, reject) => c.toBlob(b => b ? resolve(b) : reject(new Error("no picture")), "image/png"));
 }
 
@@ -307,6 +307,6 @@ export function WrappedBanner() {
   const y = wrappedNow();
   const [hidden, setHidden] = useState(() => y == null || wrappedSeen(y));
   if (hidden) return null;
-  return html`<div class="wrap-banner"><a href=${"#/wrapped/" + y}><span class="foil-text">${y}</span><b>Your year in cards is ready</b><small>Card Vault Wrapped</small></a>
+  return html`<div class="wrap-banner"><a href=${"#/wrapped/" + y}><span class="foil-text">${y}</span><b>Your year in cards is ready</b><small>MTG Vault Wrapped</small></a>
     <button class="icon-btn" type="button" aria-label="Hide" onClick=${() => { markSeen(y); setHidden(true); }}><${Icon} name="close"/></button></div>`;
 }

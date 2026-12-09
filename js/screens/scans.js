@@ -1,6 +1,6 @@
 // Photos from scans: choose a pile of scans (several cards laid on the scanner's glass, or one card each), and each
 // card found on them comes up in turn, lined up straight. Say which card it is (its number, or its name; what you have
-// first), save, and on to the next. A file named for its card's number ("CORI-EN003.jpg") is matched already; after a
+// first), save, and on to the next. A file named for its card's number ("DSK-107.jpg") is matched already; after a
 // card, its set's code is there to start the next one's number. A card it didn't find can be cut out by hand: the card
 // you're on saved first if you've picked which it is, or kept for after.
 import {html, useState, useEffect, useRef, Icon, Sleeve, toast, cleanName, labelOf, plural} from "../ui.js";
@@ -12,9 +12,9 @@ import {Cropper, readPicture, dropFull, OUT_W, OUT_H} from "./photo.js";
 import {findCards, viewFor} from "../scan.js";
 
 const SCAN_SIDE = 3200;   // (a whole scanner's glass of cards, kept this big: each card still big enough to keep)
-// a card's number in a file's name: "CORI-EN003", "cori_en003", "LOB-005" (the set code, then the number)
-export const numberInName = name => { const m = /([a-z0-9]{2,5})[-_ ]?([a-z]{0,4})(\d{2,3}[a-z]?)(?![a-z0-9])/i.exec(String(name).replace(/\.[a-z0-9]+$/i, "")); return m ? (m[1] + "-" + m[2] + m[3]).toUpperCase() : ""; };
-// the set's code of a number, for the next card: "CORI-EN003" -> "CORI-EN"
+// a card's number in a file's name: "DSK-107", "dsk_107", "dsk 0107" (the set code, then the number)
+export const numberInName = name => { const m = /([a-z][a-z0-9]{1,5})[-_ ]?(\d{1,4}[a-z]?)(?![a-z0-9])/i.exec(String(name).replace(/\.[a-z0-9]+$/i, "")); return m ? (m[1] + "-" + (+m[2].replace(/[a-z]$/i, "")) + (m[2].match(/[a-z]$/i) || [""])[0]).toUpperCase() : ""; };
+// the set's code of a number, for the next card: "DSK-107" -> "DSK-"
 export const prefixOf = number => String(number || "").replace(/\d+[a-z]?$/i, "");
 
 export function ScansScreen() {
@@ -34,7 +34,7 @@ export function ScansScreen() {
       try {
         const src = await readPicture(list[i], SCAN_SIDE), found = findCards(src);
         next = {name: list[i].name, src, cards: found.length ? found.map(c => ({start: viewFor(src, c, OUT_W, OUT_H), box: c})) : [{}], at: 0, file: i};
-      } catch (e) { toast("Card Vault can't open " + list[i].name + " as a picture: skipped"); }
+      } catch (e) { toast("MTG Vault can't open " + list[i].name + " as a picture: skipped"); }
     }
     setBusy(false);
     if (scan) dropFull(scan.src);   // (the scan before, full size: let go)
@@ -65,7 +65,7 @@ export function ScansScreen() {
   if (!scan) return html`<div>${head}
     <input type="file" accept="image/*" multiple hidden ref=${picker} data-scans onChange=${e => { choose(e.target.files); e.target.value = ""; }}/>
     ${done ? html`<div class="scan-done" role="status"><h2>${saved ? "Saved " + plural(saved, "photo") : "No photos saved"}</h2>
-        <p class="hint">${skipped ? plural(skipped, "card") + " skipped. " : ""}They're the pictures shown for those printings everywhere in Card Vault.</p></div>` : null}
+        <p class="hint">${skipped ? plural(skipped, "card") + " skipped. " : ""}They're the pictures shown for those printings everywhere in MTG Vault.</p></div>` : null}
     <div class="drop" onDragOver=${e => { e.preventDefault(); e.currentTarget.classList.add("over"); }} onDragLeave=${e => e.currentTarget.classList.remove("over")}
       onDrop=${e => { e.preventDefault(); e.currentTarget.classList.remove("over"); choose(e.dataTransfer.files); }}>
       <p>Choose your scans, as many as you like. Each card on them comes up in turn, lined up straight; say which card it is and save.</p>
@@ -73,7 +73,7 @@ export function ScansScreen() {
       <p class="hint">Or drop them here.</p>
     </div>
     <p class="hint">For the best photos: scan at 300 dpi or more, with the lid closed, and leave a little space between cards. A scan of one card works too.
-      A file named for its card's number, like CORI-EN003.jpg, is matched for you.</p>
+      A file named for its card's number, like DSK-107.jpg, is matched for you.</p>
     ${done ? html`<p><a class="btn btn-quiet" href="#/">Back to your cards</a></p>` : null}
   </div>`;
 
@@ -129,7 +129,7 @@ function WhichCard({q, setQ, picked, onPick, auto}) {
     return () => { live = false; clearTimeout(t); };
   }, [q]);
   return html`<label class="field"><span>Which card is it?</span>
-      <input class="input" type="search" ref=${box} value=${q} placeholder="Its number, like CORI-EN003, or its name" aria-label="Which card is it?"
+      <input class="input" type="search" ref=${box} value=${q} placeholder="Its number, like DSK 107, or its name" aria-label="Which card is it?"
         onInput=${e => { setQ(e.target.value); onPick(null); }}/></label>
     ${found.length ? html`<div class="rows which" role="listbox" aria-label="Cards">${found.slice(0, 12).map(p => html`<button type="button" class="row" role="option" key=${p.id}
         aria-selected=${!!picked && picked.id === p.id} onClick=${() => onPick(p)}>

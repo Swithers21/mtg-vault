@@ -19,7 +19,7 @@ export const SORTS = [
   ["qty", "Quantity", "Most copies first", "Fewest copies first"],
   ["place", "Location", "Places A to Z", "Places Z to A"],
   ["rarity", "Rarity", "Rarest first", "Most common first"],
-  ["lang", "Language", "English, then Japanese, then Korean", "Korean, then Japanese, then English"]
+  ["lang", "Language", "English, then Japanese", "Japanese, then English"]
 ];
 const byName = (a, b) => cleanName(a.p?.name).localeCompare(cleanName(b.p?.name));
 const byValue = (a, b) => (b.value ?? -1) - (a.value ?? -1);
@@ -42,7 +42,7 @@ export function arrange(list, sort, rev) {
     groups = [...m].map(([k, items]) => ({name: k || "No rarity", none: !k, items: items.sort((a, b) => byValue(a, b) || byName(a, b))}))
       .sort((a, b) => rarityRank(a.none ? "" : a.name) - rarityRank(b.none ? "" : b.name));
   } else if (sort === "lang") {
-    // (English, Japanese, Korean; in each, the dearest first)
+    // (English, then Japanese; in each, the dearest first)
     const m = new Map(LANGUAGES.map(l => [l, []]));
     for (const o of ready) m.get(langOf(o.p)).push(o);
     groups = [...m].filter(([, items]) => items.length).map(([k, items]) => ({name: k, items: items.sort((a, b) => byValue(a, b) || byName(a, b))}));
@@ -195,7 +195,7 @@ function EmptyCollection() {
       <div class="sleeve foil foil-rainbow" style="transform:translateX(-50%)"></div>
     </div>
     <h2>Start your collection</h2>
-    <p>Add a card by its name or by the code printed under its picture, like CORI-EN001. Card Vault keeps its price up to date every day.</p>
+    <p>Add a card by its name or by the set code and number at its bottom left, like DSK 107. MTG Vault keeps its price up to date every day.</p>
     <a class="btn btn-ink" href="#/add"><${Icon} name="plus"/>Add your first card</a>
   </div>`;
 }

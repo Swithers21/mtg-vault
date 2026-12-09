@@ -72,7 +72,7 @@ const condOf = v => {
   for (const [k, l] of CONDITIONS) if (s === k.toLowerCase() || s.startsWith(l.toLowerCase())) return k;
   return /damage/.test(s) ? "DMG" : /heav/.test(s) ? "HP" : /moder/.test(s) ? "MP" : /light/.test(s) ? "LP" : "NM";
 };
-const edOf = (v, cond) => { const s = String(v || "") + " " + String(cond || ""); return /1st/i.test(s) ? "1st Edition" : /unlimited/i.test(s) ? "Unlimited" : /limited/i.test(s) ? "Limited" : ""; };
+const edOf = (v, cond) => { const s = String(v || "") + " " + String(cond || ""); return /etched/i.test(s) ? "Etched" : /foil/i.test(s) ? "Foil" : /normal|non-?foil/i.test(s) ? "Normal" : ""; };
 
 // What a file would do: {lines: [{n, order, date, channel, pid, p, name, cond, ed, qty, price, fees, ref, state ("new", "done":
 // brought in before, "off": cancelled or refunded, "bad": not read), why, takes: [{id, n, cost}], short}], fileFees} or {error}

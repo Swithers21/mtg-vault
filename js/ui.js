@@ -20,44 +20,51 @@ export const fmtDate = iso => { const d = new Date(String(iso).length === 10 ? i
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 // ---------- cards ----------
-// TCGplayer's names often carry the rarity, "Dark Magician (Quarter Century Secret Rare)": shown without it
-const RARITY_WORDS = /\s*\((?:[^()]*\b(?:rare|common|parallel|starfoil|shatterfoil|mosaic|duel terminal|short print|platinum|prismatic|starlight|ghost|collector's|ultimate|gold|secret|ultra|super)\b[^()]*)\)/gi;
-export const cleanName = name => String(name || "").replace(RARITY_WORDS, "").replace(/\s{2,}/g, " ").trim();
-// which foil a rarity gets: rainbow (secrets and up), gold (ultras), silver (supers), none
-export function foilOf(rarity) {
-  const r = String(rarity || "").toLowerCase();
-  if (/secret|starlight|ghost|holographic|collector|ultimate|prismatic|platinum|starfoil|shatterfoil|mosaic|quarter century|millennium/.test(r)) return "rainbow";
-  if (/ultra|gold/.test(r)) return "gold";
-  if (/super|parallel/.test(r)) return "silver";
+// TCGplayer's names carry what tells a card's printings apart, "Kaito, Bane of Nightmares (Showcase) (Textured Foil)",
+// "Plains (0272) - Full Art": shown without it (cleanName), and that said on its own (versionOf: "Showcase · Textured Foil")
+export const cleanName = name => String(name || "").replace(/\s*\([^()]*\)/g, "").replace(/\s+-\s+.*$/, "").replace(/\s{2,}/g, " ").trim();
+export function versionOf(name) {
+  const n = String(name || ""), out = [];
+  for (const m of n.matchAll(/\(([^()]*)\)/g)) {
+    const t = m[1].trim();
+    // (a collector number, "(0272)", "(011)", or a set's code, "(4ED)", says nothing a reader needs)
+    if (!t || /^\d+[a-z]?$/i.test(t) || /^[A-Z0-9]{2,5}$/.test(t) && !/^(SB|JP)$/.test(t)) continue;
+    out.push(t === "JP Alternate Art" ? "Japanese alt art" : t === "SB" ? "Sideboard" : t);
+  }
+  const tail = /\s+-\s+(.+)$/.exec(n.replace(/\s*\([^()]*\)/g, ""));
+  if (tail && !/^"/.test(tail[1])) out.push(tail[1]);
+  return out.join(" · ");
+}
+// which shine a printing gets: rainbow for a special foil (surge, galaxy, textured, serial numbered...), gold for a
+// mythic, silver for a borderless, showcase, extended-art or other alternate frame; none
+export function foilOf(rarity, name) {
+  const n = String(name || "");
+  if (/foil|serial|gold-stamped|etched|confetti|halo|galaxy|surge|textured|fracture|raised|rainbow|step-and-compleat|double rainbow|oil slick|neon ink/i.test(n)) return "rainbow";
+  if (/^mythic/i.test(String(rarity || ""))) return "gold";
+  if (/borderless|showcase|extended art|retro|full art|anime|japanese|jp alternate|schematic|scrolls|poster|stained glass/i.test(n)) return "silver";
   return "";
 }
 // short rarity words for small spaces
-const SHORT = [[/quarter century secret/i, "QCSR"], [/starlight/i, "Starlight"], [/prismatic secret/i, "Prismatic"], [/platinum secret/i, "Plat. Secret"],
-  [/ultimate/i, "Ultimate"], [/ghost/i, "Ghost"], [/collector/i, "Collector's"], [/secret/i, "Secret"], [/ultra/i, "Ultra"], [/super/i, "Super"],
-  [/gold/i, "Gold"], [/short print/i, "Short Print"], [/^rare$/i, "Rare"], [/common/i, "Common"]];
-// (a Manga-Style card's black-and-white or colour version, an Overframe card: said after the rarity, "Secret Color")
-const VERSION = [[/\(manga monochrome\)/i, " Mono"], [/\(manga colou?r\)/i, " Color"], [/\(overframe\)/i, " Overframe"]];
-export const shortRarity = r => {
-  const v = VERSION.find(([re]) => re.test(r || "")), bare = v ? String(r).replace(v[0], "").trim() : r;
-  for (const [re, s] of SHORT) if (re.test(bare || "")) return s + (v ? v[1] : "");
-  return r || "";
-};
-// a printing's card number in a set's own list: just "EN047" for the set's own "CORI-EN047"; the whole number for one
-// from elsewhere ("TKN5-EN047", a token)
+const SHORT = [[/^mythic/i, "Mythic"], [/^rare/i, "Rare"], [/^uncommon/i, "Uncommon"], [/^common/i, "Common"], [/^special/i, "Special"], [/^land/i, "Land"],
+  [/^promo/i, "Promo"], [/^token/i, "Token"]];
+export const shortRarity = r => { for (const [re, s] of SHORT) if (re.test(r || "")) return s; return r || ""; };
+// a printing's card number in a set's own list: just "107" for the set's own "DSK-107"; the whole number for one from
+// elsewhere ("TDSK-1", a token; "DOM-123" on The List)
 export const codeIn = p => {
-  const n = String((p && p.number) || ""), code = String((p && p.setCode) || "").toUpperCase();
-  return code && n.toUpperCase().startsWith(code + "-") ? n.replace(/^.*-/, "") : n;
+  const n = String((p && p.number) || ""), code = String((p && p.setCode) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return code && n.toUpperCase().startsWith(code + "-") ? n.slice(code.length + 1) : n;
 };
-// what a printing is, in a word or two: its rarity, or "Token", "Field center", "Sealed"
-// (and a Japanese or Korean printing's language after it)
-const kindOf = p => p.tag === "center" ? "Field center" : p.tag === "token" ? "Token" : p.kind === "sealed" ? "Sealed" : shortRarity(p.rarity);
+// what a printing is, in a word or two: its rarity, or "Token", "Sealed" (and a Japanese printing's language after it)
+const kindOf = p => p.tag === "token" ? "Token" : p.kind === "sealed" ? "Sealed" : shortRarity(p.rarity);
 export const labelOf = p => !p ? "" : kindOf(p) + (p.lang && p.lang !== "English" ? " · " + p.lang : "");
-// a printing's line under its picture in a grid: its number and what it is ("CORI-EN001 · Secret"); a Manga-Style or
-// Overframe version's rarity first, so the version shows however narrow the tile ("Ultra Mono · YAC1-JP071")
-const VERSIONED = /\((?:manga|overframe)/i;
-export const tileSub = (p, print) => { const code = print || p.number || p.setCode || "", k = kindOf(p); return VERSIONED.test(p.rarity || "") ? k + " · " + code : code + " · " + k; };
+// a printing's line under its picture in a grid: its number and what it is ("DSK-107 · Mythic"); a printing with a
+// version says that instead of its rarity ("DSK-301 · Showcase"), and a Japanese one says so ("DSK-107 · JP")
+export const tileSub = (p, print) => {
+  const code = print || p.number || p.setCode || "", v = p.kind === "sealed" ? "" : versionOf(p.name).split(" · ")[0];
+  return code + " · " + (v || kindOf(p)) + (p.lang === "Japanese" ? " · JP" : "");
+};
 // a card's picture: TCGplayer's (photosOf, below, for the ones it has no photo of). A development copy can point
-// TCGplayer's pictures somewhere else (localStorage cvn.img, "{id}" and "{size}" in it).
+// TCGplayer's pictures somewhere else (localStorage mtgv.img, "{id}" and "{size}" in it).
 let IMG = null;
 try { IMG = localStorage.getItem("mtgv.img"); } catch (e) { /* (storage off) */ }
 const tcgImg = (id, s) => IMG ? IMG.replace("{id}", id).replace("{size}", s) : "https://tcgplayer-cdn.tcgplayer.com/product/" + id + "_" + s + ".jpg";
@@ -68,10 +75,8 @@ const SIZES = {s: ["200w"], m: ["400w", "200w"], l: ["in_1000x1000", "400w", "20
 export const sizeFor = px => px <= 210 ? "s" : px <= 420 ? "m" : "l";
 // the pictures to try for a printing, in order: [[address, similar?, yours?]]. Your own photo of it, if you added one
 // (photos.js); its own TCGplayer photo (as sharp as it's shown: size; not one you've said is the wrong card's), or a
-// photo of its own (p.pic: a Japanese or Korean printing's, BIGWEB's or Yugipedia's scan; Yugipedia's scan of an English
-// token or field center card, p.picSimilar when found by name); for one TCGplayer has no photo of, another
-// product's (data.js: p.alt) then the copy of the card's picture kept with the site (p.pkey: YGOPRODeck's, for cards no
-// printing of which has a photo yet), "similar" photos. If none loads, a drawn stand-in.
+// photo of its own (p.pic: a Japanese printing's, Scryfall's scan, sharper for a big picture); for one with no photo,
+// another printing's (data.js: p.alt), a "similar" photo. If none loads, a drawn stand-in.
 let ownPhoto = () => null;
 export const setOwnPhotos = f => { ownPhoto = f; };
 // (the printings whose TCGplayer photo you've said is the wrong card's: photos.js tells it, from your settings)
@@ -84,13 +89,21 @@ export function photosOf(p, size) {
   const mine = ownPhoto(p.id);
   if (mine) out.push([mine, false, true]);
   if (!p.noPhoto && !wrongPhoto(p.id)) add(p.id, false);
-  if (p.pic) out.push([p.pic, !!p.picSimilar]);   // (a Japanese or Korean printing's own photo; Yugipedia's scan of a token or field center)
+  if (p.pic) { if (size === "l" || size === "big") out.push([p.pic.replace("/normal/", "/large/"), !!p.picSimilar]); out.push([p.pic, !!p.picSimilar]); }   // (a Japanese printing's own photo: Scryfall's)
   for (const id of p.alt || []) add(id, true);
-  if (p.pkey) out.push(["../card-images/" + p.pkey + ".jpg", true]);
   return out;
 }
 export function imgUrl(p, size) { const l = photosOf(p, size); return l.length ? l[0][0] : ""; }
 export const tcgplayerUrl = p => "https://www.tcgplayer.com/product/" + p.id;
+// the printing on Scryfall: by its set and number ("DSK-107": scryfall.com/card/dsk/107); a number from elsewhere, or
+// none: a search for the card
+export function scryfallUrl(p) {
+  const m = /^([A-Z0-9]+)-(\S+)$/i.exec(String(p.number || ""));
+  const code = String(p.setCode || "").replace(/[^A-Z0-9]/gi, "").toLowerCase();
+  if (m && m[1].toLowerCase() === code && code.length <= 4) return "https://scryfall.com/card/" + code + "/" + encodeURIComponent(m[2].toLowerCase()) + (p.lang === "Japanese" ? "/ja" : "");
+  return "https://scryfall.com/search?q=" + encodeURIComponent("!\"" + cleanName(p.name).split(" // ")[0] + "\"") + "&unique=prints";
+}
+
 
 // A card in its sleeve, with its foil. p: a product from data.js
 // (every sleeve's size on the screen, watched by one watcher)
@@ -120,12 +133,12 @@ export function Sleeve({p, size, qty, eager}) {
   // (which picture it's on, kept with the printing it's for: showing another card starts again from its own photo)
   // (and with its first picture: a photo of your own added or taken away, or a sharper size, starts again too)
   const [at, setAt] = useState({id: null, n: 0});
-  const foil = p ? foilOf(p.rarity) : "";
+  const foil = p ? (p.foil ? "rainbow" : foilOf(p.rarity, p.name)) : "";
   const list = need ? photosOf(p, need) : [], first = list.length ? list[0][0] : "", n = p && at.id === p.id && at.first === first ? at.n : 0, cur = list[n], src = cur ? cur[0] : null;
   const setTries = () => setAt({id: p.id, first, n: n + 1});
   const sealed = p && p.kind === "sealed";
   return html`<div ref=${box} class=${"sleeve" + (sealed ? " sealed" : foil ? " foil foil-" + foil : "")}>
-    ${src ? html`<img key=${src} src=${src} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" width="200" height="291" onError=${setTries}/>` : null}
+    ${src ? html`<img key=${src} src=${src} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" width="200" height="279" onError=${setTries}/>` : null}
     ${src && cur[1] && size === "big" ? html`<span class="similar-tag">Similar photo</span>` : null}
     ${src && cur[2] && size === "big" ? html`<span class="similar-tag">Your photo</span>` : null}
     ${p && need && !src ? html`<span class="stand-in">${cleanName(p.name)}<br/>${p.number}</span>` : null}

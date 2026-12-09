@@ -1,24 +1,26 @@
-// Sync between your devices (the Duo and the PC), through one file in your Google Drive, "Card Vault sync.json".
-// Card Vault can only see files it made itself there (Google's "drive.file" access). Each record (a copy of a card,
+// Sync between your devices (the Duo and the PC), through one file in your Google Drive, "MTG Vault sync.json".
+// MTG Vault can only see files it made itself there (Google's "drive.file" access). Each record (a copy of a card,
 // a master set, a want, a sale) keeps the newest of the two devices' versions, and a removal on one device removes it
 // on the other. Your own device always keeps its records, so a sync never loses anything. Your own photos of cards
-// (photos.js) go across too, each as a small picture in a "Card Vault photos" folder there.
-// Signing in uses the website's sign-in page (../oauth.html), shared with the first Card Vault: one sign-in serves both.
-// Google's sign-in lasts an hour; when it runs out, Card Vault signs back in by itself (see "signing back in by itself").
+// (photos.js) go across too, each as a small picture in a "MTG Vault photos" folder there.
+// Signing in uses Card Vault's sign-in page (/card-vault/oauth.html, on the same site), so one Google sign-in serves Card
+// Vault and MTG Vault both; each keeps its own file in your Drive.
+// Google's sign-in lasts an hour; when it runs out, MTG Vault signs back in by itself (see "signing back in by itself").
 import {useState, useEffect} from "./ui.js";
 import {db, everything, takeIn, STORE_NAMES, sharedSettings, takeInSettings, newerHere, takeInWorth, worthNewerHere, onEdit} from "./store.js";
 import {toSend, sent, toFetch, fetched, toTrash, trashDone} from "./photos.js";
 
-const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (from ../config.js; not a secret)
+const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (Card Vault's, from its config.js; not a secret)
 const TOKEN_KEY = "cardvault.v2.gdriveToken", STATE_KEY = "cardvault.v2.gdriveState", PENDING_KEY = "cardvault.v2.gdrivePending";
-const RETURN_KEY = "cardvault.v2.gdriveReturn";   // (where the sign-in page goes back to: here, not the first Card Vault)
+const RETURN_KEY = "cardvault.v2.gdriveReturn";   // (where the sign-in page goes back to: here, not Card Vault)
+const SIGN_IN_PAGE = "/card-vault/oauth.html", RETURN_TO = "../mtg-vault/";
 const SILENT_KEY = "cardvault.v2.gdriveSilent";    // the last quiet sign-in, and the last that didn't work: {at, failedAt, state}
 const SIGNING_KEY = "cardvault.v2.gdriveSigningIn"; // when a sign-in window was opened (cleared when it's done)
 const AUTO_KEY = "mtgv.autoSignIn";               // false: don't sign back in by itself (on this device)
 const BACK_KEY = "mtgv.returnTo";                 // (this tab only) where you were before a quiet sign-in: {hash, y, at}
 const LINK_KEY = "mtgv.sync";                     // {on, fileId, last}
-const FILE = "Card Vault sync.json";
-const FOLDER = "Card Vault photos", FOLDER_KEY = "mtgv.photoFolder", FOLDER_TYPE = "application/vnd.google-apps.folder";
+const FILE = "MTG Vault sync.json";
+const FOLDER = "MTG Vault photos", FOLDER_KEY = "mtgv.photoFolder", FOLDER_TYPE = "application/vnd.google-apps.folder";
 const API = "https://www.googleapis.com/drive/v3/", UPLOAD = "https://www.googleapis.com/upload/drive/v3/";
 const GONE_KEEP = 120 * 864e5;
 
@@ -33,7 +35,7 @@ const newState = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b 
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const NONCE_KEY = "cardvault.v2.gdriveNonce", ACCOUNT_KEY = "cardvault.v2.gdriveAccount";
 const authUrl = (state, silent) => {
-  const params = new URLSearchParams({client_id: CLIENT_ID, redirect_uri: new URL("../oauth.html", location.href).href,
+  const params = new URLSearchParams({client_id: CLIENT_ID, redirect_uri: new URL(SIGN_IN_PAGE, location.href).href,
     response_type: "token", scope: DRIVE_SCOPE, include_granted_scopes: "true", state});
   if (silent) {
     params.set("prompt", "none");
@@ -69,7 +71,7 @@ export function signIn() {
   keep(LINK_KEY, Object.assign(read(LINK_KEY, {}), {on: true}));
   const win = window.open(url, "cardvault-google", "popup,width=480,height=680");
   if (!win) {   // (no separate window allowed: sign in in this one; the sign-in page comes back here)
-    try { localStorage.setItem(PENDING_KEY, "resume"); localStorage.setItem(RETURN_KEY, "next/"); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(PENDING_KEY, "resume"); localStorage.setItem(RETURN_KEY, RETURN_TO); } catch (e) { /* ignore */ }
     location.assign(url);
     return Promise.resolve(false);
   }
@@ -132,7 +134,7 @@ async function upload(t, id, data) {
     return id;
   }
   const boundary = "cvn" + Math.random().toString(36).slice(2);
-  const meta = {name: FILE, mimeType: "application/json", description: "Your cards, master sets, wants and sales, for Card Vault on your other devices."};
+  const meta = {name: FILE, mimeType: "application/json", description: "Your cards, master sets, wants and sales, for MTG Vault on your other devices."};
   const multi = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n--" + boundary +
     "\r\nContent-Type: application/json\r\n\r\n" + body + "\r\n--" + boundary + "--";
   const r = await drive(UPLOAD + "files?uploadType=multipart&fields=id", {method: "POST", headers: {"Content-Type": "multipart/related; boundary=" + boundary}, body: multi}, t);
@@ -140,7 +142,7 @@ async function upload(t, id, data) {
   return (await r.json()).id;
 }
 
-// ---------- your photos: each a picture of its own in the "Card Vault photos" folder ----------
+// ---------- your photos: each a picture of its own in the "MTG Vault photos" folder ----------
 async function photoFolder(t) {
   const known = read(FOLDER_KEY, null);
   if (known) {
@@ -153,7 +155,7 @@ async function photoFolder(t) {
   const found = (await r.json()).files || [];
   let id = found.length ? found[0].id : null;
   if (!id) {
-    const meta = {name: FOLDER, mimeType: FOLDER_TYPE, description: "Your own photos of cards, for Card Vault on your other devices."};
+    const meta = {name: FOLDER, mimeType: FOLDER_TYPE, description: "Your own photos of cards, for MTG Vault on your other devices."};
     const c = await drive(API + "files?fields=id", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(meta)}, t);
     if (!c.ok) throw new Error("Drive said " + c.status);
     id = (await c.json()).id;
@@ -168,7 +170,7 @@ async function sendPhotos(t) {
   const folder = await photoFolder(t);
   for (const {rec, blob} of list) {
     const boundary = "cvn" + Math.random().toString(36).slice(2);
-    const meta = {name: "Card Vault photo " + (rec.number || rec.pid) + ".jpg", mimeType: "image/jpeg", parents: [folder], description: "Your photo of a card, for Card Vault."};
+    const meta = {name: "MTG Vault photo " + (rec.number || rec.pid) + ".jpg", mimeType: "image/jpeg", parents: [folder], description: "Your photo of a card, for MTG Vault."};
     const body = new Blob(["--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n--" + boundary +
       "\r\nContent-Type: image/jpeg\r\n\r\n", blob, "\r\n--" + boundary + "--"]);
     const r = await drive(UPLOAD + "files?uploadType=multipart&fields=id", {method: "POST", headers: {"Content-Type": "multipart/related; boundary=" + boundary}, body}, t);
@@ -227,7 +229,7 @@ export function syncNow() {
         const r = await drive(API + "files/" + id + "?alt=media", {}, t);
         if (r.ok) { try { remote = await r.json(); } catch (e) { remote = null; } }
       }
-      const out = {format: 1, app: "Card Vault (new)", saved: new Date().toISOString(), stores: {}, settings: sharedSettings()};
+      const out = {format: 1, app: "MTG Vault", saved: new Date().toISOString(), stores: {}, settings: sharedSettings()};
       let changedThere = !remote;
       for (const s of STORE_NAMES) {
         const m = merge(everything(s), remote && remote.stores ? remote.stores[s] : []);
@@ -260,12 +262,12 @@ export function syncNow() {
 }
 
 // ---------- signing back in by itself ----------
-// Google's sign-in lasts an hour. When it has run out (or nearly), Card Vault goes to Google and straight back in this
+// Google's sign-in lasts an hour. When it has run out (or nearly), MTG Vault goes to Google and straight back in this
 // window (prompt=none), nothing to tap, as long as you're still signed in to Google in this browser or home-screen app.
 // If Google wants you to choose an account or type something, it comes back without one: then the "Sign in again"
-// button, as before, and the quiet way rests for 12 hours. Going to Google reloads Card Vault, so it's done only when
-// nothing is open or half done: when Card Vault opens, when you come back to it, and (a change waiting to go across)
-// once it has sat untouched for a minute. The first Card Vault does the same, with the same notes.
+// button, as before, and the quiet way rests for 12 hours. Going to Google reloads MTG Vault, so it's done only when
+// nothing is open or half done: when MTG Vault opens, when you come back to it, and (a change waiting to go across)
+// once it has sat untouched for a minute. The first MTG Vault does the same, with the same notes.
 const SILENT_GAP = 3 * 60000, SILENT_BACKOFF = 12 * 3600000, EARLY = 10 * 60000, IDLE = 60000;
 // (how long ago a noted time was; one in the future, the clock set back since, counts as long ago)
 const since = t => { const d = Date.now() - (+t || 0); return d < -60000 ? Infinity : d; };
@@ -313,7 +315,7 @@ function goQuietly() {
     localStorage.setItem(STATE_KEY, state);
     localStorage.setItem(SILENT_KEY, JSON.stringify({at: Date.now(), failedAt: +s.failedAt || 0, state}));
     localStorage.setItem(PENDING_KEY, "silent");
-    localStorage.setItem(RETURN_KEY, "next/");
+    localStorage.setItem(RETURN_KEY, RETURN_TO);
     sessionStorage.setItem(BACK_KEY, JSON.stringify({hash: location.hash, y: Math.round(scrollY || 0), at: Date.now()}));
   } catch (e) { return false; }   // (storage off: the sign-in couldn't be kept anyway)
   // (nothing can be tapped on the way out)
@@ -382,7 +384,7 @@ export const syncOn = () => !!read(LINK_KEY, {}).on;
 export async function startSync() {
   scrollBack();
   onEdit(() => { lastEdit = Date.now(); if (!syncOn()) return; clearTimeout(timer); timer = setTimeout(syncNow, 3000); });
-  // coming back to Card Vault: signed back in first if it's time, then synced
+  // coming back to MTG Vault: signed back in first if it's time, then synced
   const back = () => {
     maybeQuiet(EARLY).then(going => {
       if (going || Date.now() - lastVisible <= 30000) return;
@@ -401,7 +403,7 @@ export async function startSync() {
   // (a sign-in finished in another window or tab)
   addEventListener("storage", e => { if (e.key === TOKEN_KEY && token() && status.state === "paused") syncNow(); });
   lastVisible = Date.now();
-  // (off to Google: Card Vault opens again when it's back, and syncs then. Due but not just now (a change still being
+  // (off to Google: MTG Vault opens again when it's back, and syncs then. Due but not just now (a change still being
   // saved as it opens, say): looked at again each second for a few seconds, rather than left until you come back)
   for (let i = 0; i < 10; i++) {
     if (await maybeQuiet(EARLY)) return;

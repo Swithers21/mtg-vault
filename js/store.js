@@ -1,5 +1,5 @@
 // Everything you keep, on this device (IndexedDB), and in memory while the app is open.
-//   items  copies of cards you have: {id, pid (TCGplayer printing), ed (1st Edition...), cond, qty, paid (each), place,
+//   items  copies of cards you have: {id, pid (TCGplayer printing), ed (Normal, Foil...), cond, qty, paid (each), place,
 //          stock (true: for sale in the shop), note, added, mod}
 //   lists  master sets and checklists: {id, kind: "set", setId (TCGplayer's), tokens, extra: [pids], skip: [pids]}
 //          or {id, kind: "custom", name, pids: [...]}
@@ -10,13 +10,14 @@
 //   breaks boxes and packs you opened (screens/opening.js): {id, pid (what was opened), name, packsIn, opened, paid
 //          (for it all), mode ("packs": pack by pack, or "all"), place (where the pulls go), from {place, stock}, market
 //          (its price then), started, done, pulls: [{id, pid, ed, qty, pack, item (the copy it went into)}], left}
+//   decks  your own deck lists (screens/decks.js): {id, name, format, text (the list as pasted), added}
 // A removed record stays as {id, gone: true, mod} so another device can learn it went (sync).
 import {useState, useEffect} from "./ui.js";
 
-const DB_NAME = "mtgvault", STORES = ["items", "lists", "wants", "sales", "photos", "breaks"];
-const DB_VERSION = 2;   // (2: breaks added)
+const DB_NAME = "mtgvault", STORES = ["items", "lists", "wants", "sales", "photos", "breaks", "decks"];
+const DB_VERSION = 1;
 const PHOTO_DB = "mtgvault-photos";   // (photos: a database of their own, so nothing else has to change for them)
-export const db = {items: [], lists: [], wants: [], sales: [], photos: [], breaks: [], settings: {}, worth: {}, loaded: false};
+export const db = {items: [], lists: [], wants: [], sales: [], photos: [], breaks: [], decks: [], settings: {}, worth: {}, loaded: false};
 // removed records ({id, gone: true, mod}), kept so the other device learns they went (sync.js); a few months, then let go
 const gone = Object.fromEntries(STORES.map(s => [s, new Map()]));
 const GONE_KEEP = 120 * 864e5;
@@ -60,18 +61,18 @@ export async function load() {
     for (const m of meta) if (m.k === "settings") db.settings = m.v || {}; else if (m.k === "worth") db.worth = m.v || {};
   } catch (e) {
     // (private browsing on some phones: works for this visit only)
-    console.warn("Card Vault: saving is off on this device", e);
+    console.warn("MTG Vault: saving is off on this device", e);
   }
   try {
     pdb = await openDb(PHOTO_DB, ["photos", "pics"]);
     takeLoaded("photos", await req(pdb.transaction("photos").objectStore("photos").getAll()));
-  } catch (e) { console.warn("Card Vault: your photos aren't kept on this device", e); }
+  } catch (e) { console.warn("MTG Vault: your photos aren't kept on this device", e); }
   db.loaded = true;
   changed();
 }
 // the pictures of your own photos, on this device: {id, v, blob}
 export async function picsAll() { try { return pdb ? await req(pdb.transaction("pics").objectStore("pics").getAll()) : []; } catch (e) { return []; } }
-export function picKeep(pic) { if (pdb) try { pdb.transaction("pics", "readwrite").objectStore("pics").put(pic); } catch (e) { console.warn("Card Vault: couldn't keep a photo", e); } }
+export function picKeep(pic) { if (pdb) try { pdb.transaction("pics", "readwrite").objectStore("pics").put(pic); } catch (e) { console.warn("MTG Vault: couldn't keep a photo", e); } }
 export function picDrop(id) { if (pdb) try { pdb.transaction("pics", "readwrite").objectStore("pics").delete(id); } catch (e) { /* (gone already) */ } }
 function write(store, recs) {
   const d = home(store);
@@ -79,7 +80,7 @@ function write(store, recs) {
   try {
     const tx = d.transaction(store, "readwrite"), os = tx.objectStore(store);
     for (const r of recs) os.put(r);
-  } catch (e) { console.warn("Card Vault: couldn't save", e); }
+  } catch (e) { console.warn("MTG Vault: couldn't save", e); }
 }
 // Adds or changes records; returns an Undo
 export function put(store, recs) {

@@ -1,6 +1,6 @@
 // Your own photos of cards: a photo of your copy, or a picture you chose (a scan you saved, say). It's the picture shown
 // for that printing everywhere in the app. Each is kept on this device and, with sync on, as a small picture in a
-// "Card Vault photos" folder in your Google Drive, so your other devices show it too (sync.js sends and fetches them).
+// "MTG Vault photos" folder in your Google Drive, so your other devices show it too (sync.js sends and fetches them).
 //   db.photos (store.js, synced like your cards): {id: "ph" + pid, pid, v (which picture: a new one each time), file
 //                                                  (its Drive copy, once sent), number (the card's, for the file's name)}
 //   the pictures themselves, on each device: {id, v, blob}

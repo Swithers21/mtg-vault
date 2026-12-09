@@ -7,7 +7,7 @@ import {db, useDb, put, remove} from "../store.js";
 import {search, priceOf, products, productNow, useProducts, CONDITIONS, condFactor, editionsOf, bySet} from "../data.js";
 import {useChecklist} from "./sets.js";
 
-// a sealed product (a box, a pack, a tin...), not a card (a field center card is a card)
+// a sealed product (a box, a pack, a bundle...), not a card
 export const isSealed = p => !!p && p.kind === "sealed" && p.tag !== "center";
 const worth = items => items.reduce((t, x) => t + (priceOf(x.p)?.m || 0), 0);
 
@@ -186,7 +186,7 @@ function DealSheet({p, onClose}) {
       <div style="display:grid;grid-template-columns:88px minmax(0,1fr);gap:16px;align-items:center;margin-bottom:16px">
         <${Sleeve} p=${p} eager/><div><div class="num">${p.number}</div><div class="hint">${p.rarity}</div>
         <div class="num" style="font:800 1.7rem/1 var(--cond);margin-top:8px">${money(pr ? pr.m * f : null)}</div><div class="hint">Market for ${cond === "NM" ? "near mint" : "this condition"}</div></div></div>
-      ${eds.length > 1 ? html`<div class="field"><span>Edition</span><div class="seg">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e}</button>`)}</div></div>` : null}
+      ${eds.length > 1 ? html`<div class="field"><span>Finish</span><div class="seg">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e}</button>`)}</div></div>` : null}
       <div class="field"><span>Condition</span><div class="seg">${CONDITIONS.map(([k, l]) => html`<button type="button" class="chip" title=${l} aria-pressed=${cond === k} onClick=${() => setCond(k)}>${k}</button>`)}</div></div>
       <label class="field"><span>Their price</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${ask} onInput=${e => setAsk(e.target.value)} autofocus/></label>
       ${v ? html`<p class=${"verdict verdict-" + v.k} role="status">${v.t}</p>` : null}

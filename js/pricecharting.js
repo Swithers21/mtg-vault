@@ -1,8 +1,9 @@
 // PriceCharting: what cards sell for graded (from eBay sales), asked from this device with your own PriceCharting key.
 // The key stays on this device (Settings); answers are kept a day. PriceCharting allows a call a second, so lookups
-// wait their turn. A card is matched by its number (in PriceCharting's name), its rarity ("[Starlight Rare]") and its
-// edition ("[1st Edition]"); TCGplayer's id settles it when PriceCharting has one. When it can't tell, you pick.
-import {useState, useEffect, round2} from "./ui.js";
+// wait their turn. A card is matched by TCGplayer's id when PriceCharting has it (most Magic cards), else by its set and
+// collector number ("#107" in PriceCharting's name); its version ("[Borderless]") and foil ("[Foil]") pick between
+// PriceCharting's items for it. When it can't tell, you pick.
+import {useState, useEffect, round2, cleanName, versionOf} from "./ui.js";
 import {db, put} from "./store.js";
 
 const KEY = "mtgv.pcKey", CACHE = "mtgv.pc", TTL = 864e5, MISS_TTL = 3 * 864e5, MAX = 3000;
@@ -69,36 +70,32 @@ function pricesOf(it) {
 }
 
 // ---------- which of PriceCharting's items is this card ----------
-const normNum = s => String(s || "").toUpperCase().replace(/[‐-―]/g, "-").replace(/\s+/g, "");
-const sameRarity = (a, b) => String(a || "").toLowerCase().replace(/[^a-z0-9]/g, "") === String(b || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const pcEdition = name => /\[1st Edition\]/i.test(name) ? "1st Edition" : /\[Limited Edition\]/i.test(name) ? "Limited" : "";
-const pcVariant = name => (String(name).match(/\[([^\]]+)\]/g) || []).filter(t => !/edition/i.test(t)).map(t => t.replace(/[[\]]/g, "")).join(" ");
-function rarityNames(rarity) {
-  const text = String(rarity || "").trim(), names = [text];
-  const m = text.match(/^(.*?)\s*\(overframe\)$/i);
-  if (m) { names.push("Overframe " + m[1].trim()); if (/^ultra rare$/i.test(m[1].trim())) names.push("Overframe"); }
-  return names;
-}
+const isMagic = it => /^magic\b/i.test(String(it["console-name"] || ""));
+const tags = name => (String(name).match(/\[([^\]]+)\]/g) || []).map(t => t.replace(/[[\]]/g, "").trim().toLowerCase());
+const pcFoil = name => tags(name).some(t => /foil|etched/.test(t));
+const pcVariant = name => tags(name).filter(t => t !== "foil").map(t => t.replace(/\s*foil$/, "")).filter(Boolean).join(" ");
+const loose = s => String(s || "").toLowerCase().replace(/^magic\s+/, "").replace(/^universes beyond:?\s*/, "").replace(/[^a-z0-9]+/g, "");
+const collector = p => { const m = /-(\S+)$/.exec(String(p.number || "")); return m ? m[1].replace(/^0+(?=\d)/, "").toLowerCase() : ""; };
 export function matchItem(items, p, ed) {
-  const number = normNum(p.number);
-  if (!number) return null;
-  const wantEd = ed === "1st Edition" || ed === "Limited" ? ed : "";
-  let list = (items || []).filter(it => it && /yu-?gi-?oh/i.test(String(it["console-name"] || "")) && normNum(it["product-name"]).includes(number));
+  const magic = (items || []).filter(it => it && isMagic(it));
+  if (!magic.length) return null;
+  const wantFoil = /foil|etched/i.test(ed || "");
+  const foilOk = it => pcFoil(it["product-name"]) === wantFoil;
+  // (TCGplayer's id: the same product for its foil and not; PriceCharting's [Foil] item is the foil)
+  const byId = magic.filter(it => +it["tcg-id"] === p.id);
+  if (byId.length) { const f = byId.filter(foilOk); return f.length ? f[0] : null; }
+  const num = collector(p), set = loose(p.setName);
+  if (!num) return null;
+  let list = magic.filter(it => { const m = /#\s*0*([0-9a-z★*]+)\s*$/i.exec(String(it["product-name"] || "")); return m && m[1].toLowerCase() === num && loose(it["console-name"]) === set; });
   if (!list.length) return null;
-  // (a variant in brackets, [Starlight Rare], is a different item: the one that is this rarity, else the plain item)
-  const wants = rarityNames(p.rarity);
-  const mine = list.filter(it => { const v = pcVariant(it["product-name"]); return v && p.rarity && wants.some(w => sameRarity(v, w)); });
-  const plain = list.filter(it => !pcVariant(it["product-name"]));
-  list = mine.length ? mine : plain;
-  if (!list.length) return null;
-  const byId = list.filter(it => +it["tcg-id"] === p.id);
-  if (byId.length) list = byId;
-  const exact = list.filter(it => pcEdition(it["product-name"]) === wantEd);
-  if (exact.length) return exact[0];
-  if (list.length === 1 && !pcEdition(list[0]["product-name"])) return list[0];   // (PriceCharting doesn't split it by edition)
-  return null;
+  // (its version: the item with the same words in brackets; a plain printing, the plain item)
+  const v = versionOf(p.name).toLowerCase().split(" · ").filter(w => !/foil/.test(w)).join(" ");
+  const same = list.filter(it => { const pv = pcVariant(it["product-name"]); return v ? pv && (pv.includes(v) || v.includes(pv)) : !pv; });
+  list = same.length ? same : list.length === 1 ? list : [];
+  list = list.filter(foilOk);
+  return list.length === 1 ? list[0] : list.length > 1 ? list[0] : null;
 }
-const lookupName = name => String(name || "").replace(/\s*\((?:[^()]*\b(?:rare|common|parallel|starlight|ghost|collector's|ultimate|secret|ultra|super)\b[^()]*)\)/gi, "").trim();
+const lookupName = name => cleanName(name).split(" // ")[0];
 
 // The graded prices of a printing (in an edition): {raw, 7, 8, 9, 9.5, 10, bgs10, cgc10, sgc10, vol, id, name} or null.
 // Your own pick for it (on your copies: pcId, or "none" for not on PriceCharting) is used as it is.
@@ -117,18 +114,18 @@ export async function pcLookup(p, ed, fresh) {
     changed();
     return got;
   }
-  const json = await ask("products?q=" + encodeURIComponent((lookupName(p.name) + " " + (p.number || "")).trim()));
+  const json = await ask("products?q=" + encodeURIComponent((lookupName(p.name) + " " + collector(p)).trim()));
   let it = matchItem(json.products, p, ed);
   if (it && it[FIELDS["10"]] === undefined && it[FIELDS.raw] === undefined && it.id) it = await ask("product?id=" + encodeURIComponent(it.id));
   const got = it ? pricesOf(it) : null;
-  keep(key, {t: Date.now(), p: got, why: got ? "" : "PriceCharting has no listing that is clearly this card (" + p.number + ", " + p.rarity + (ed ? ", " + ed : "") + ")."});
+  keep(key, {t: Date.now(), p: got, why: got ? "" : "PriceCharting has no listing that is clearly this card (" + [p.number, versionOf(p.name), ed].filter(Boolean).join(", ") + ")."});
   changed();
   return got;
 }
-// PriceCharting's Yu-Gi-Oh! items for some words (for picking the match yourself)
+// PriceCharting's Magic items for some words (for picking the match yourself)
 export async function pcSearch(q) {
   const json = await ask("products?q=" + encodeURIComponent(String(q || "").trim()));
-  return (json.products || []).filter(it => it && it.id && /yu-?gi-?oh/i.test(String(it["console-name"] || ""))).map(it => Object.assign(pricesOf(it), {raw0: it}));
+  return (json.products || []).filter(it => it && it.id && isMagic(it)).map(it => Object.assign(pricesOf(it), {raw0: it}));
 }
 // Your pick: this PriceCharting item is that card (or "none": it isn't on PriceCharting); kept on your copies (so it
 // syncs), used from then on
