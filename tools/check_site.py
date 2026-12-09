@@ -15,7 +15,7 @@ MIN_PRINTINGS, MIN_PRICED, MIN_SETS = 80000, 60000, 300
 def main(argv):
     site = argv[1] if len(argv) > 1 else "_site"
     problems = []
-    for f in ("index.html", "app.css", "sw.js", "manifest.webmanifest", "js/main.js", "js/worker.js", "js/decklist.js", "icons/icon-192.png",
+    for f in ("index.html", "oauth.html", "app.css", "sw.js", "manifest.webmanifest", "js/main.js", "js/worker.js", "js/decklist.js", "icons/icon-192.png",
               "data/version.json", "data/catalog.json", "data/prices.json"):
         if not os.path.exists(os.path.join(site, f)):
             problems.append("missing " + f)

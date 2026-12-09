@@ -17,8 +17,9 @@ Where the data comes from, each night (`.github/workflows/nightly.yml`):
   [MTGOFormatData](https://github.com/Badaro/MTGOFormatData) (`tools/build_decks.py`).
 
 Graded prices come from PriceCharting with your own key (Settings), and grading fees from Card Vault's nightly list.
-Sync between devices goes through your Google Drive (its own file, "MTG Vault sync.json"), signing in through Card
-Vault's sign-in page on the same site.
+Sync between devices goes through your Google Drive (its own file, "MTG Vault sync.json"), with MTG Vault's own
+Google sign-in (`oauth.html`), kept apart from Card Vault's. It uses the same Google sign-in client as Card Vault, which
+lists https://swithers21.github.io/mtg-vault/oauth.html among its authorized redirect addresses.
 
 Tests: `cd tests && python -m unittest discover` (needs Playwright and Pillow).
 

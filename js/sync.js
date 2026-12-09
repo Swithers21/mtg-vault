@@ -3,19 +3,18 @@
 // a master set, a want, a sale) keeps the newest of the two devices' versions, and a removal on one device removes it
 // on the other. Your own device always keeps its records, so a sync never loses anything. Your own photos of cards
 // (photos.js) go across too, each as a small picture in a "MTG Vault photos" folder there.
-// Signing in uses Card Vault's sign-in page (/card-vault/oauth.html, on the same site), so one Google sign-in serves Card
-// Vault and MTG Vault both; each keeps its own file in your Drive.
+// Signing in uses MTG Vault's own sign-in page (oauth.html, next to the app), and the sign-in is kept apart from Card
+// Vault's: each app signs in to Google by itself and keeps its own file in your Drive.
 // Google's sign-in lasts an hour; when it runs out, MTG Vault signs back in by itself (see "signing back in by itself").
 import {useState, useEffect} from "./ui.js";
 import {db, everything, takeIn, STORE_NAMES, sharedSettings, takeInSettings, newerHere, takeInWorth, worthNewerHere, onEdit} from "./store.js";
 import {toSend, sent, toFetch, fetched, toTrash, trashDone} from "./photos.js";
 
-const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (Card Vault's, from its config.js; not a secret)
-const TOKEN_KEY = "cardvault.v2.gdriveToken", STATE_KEY = "cardvault.v2.gdriveState", PENDING_KEY = "cardvault.v2.gdrivePending";
-const RETURN_KEY = "cardvault.v2.gdriveReturn";   // (where the sign-in page goes back to: here, not Card Vault)
-const SIGN_IN_PAGE = "/card-vault/oauth.html", RETURN_TO = "../mtg-vault/";
-const SILENT_KEY = "cardvault.v2.gdriveSilent";    // the last quiet sign-in, and the last that didn't work: {at, failedAt, state}
-const SIGNING_KEY = "cardvault.v2.gdriveSigningIn"; // when a sign-in window was opened (cleared when it's done)
+const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (your Google sign-in client, shared with Card Vault; not a secret)
+const TOKEN_KEY = "mtgv.gdriveToken", STATE_KEY = "mtgv.gdriveState", PENDING_KEY = "mtgv.gdrivePending";
+const SIGN_IN_PAGE = "oauth.html";   // (MTG Vault's own: Google is told to come back to it)
+const SILENT_KEY = "mtgv.gdriveSilent";    // the last quiet sign-in, and the last that didn't work: {at, failedAt, state}
+const SIGNING_KEY = "mtgv.gdriveSigningIn"; // when a sign-in window was opened (cleared when it's done)
 const AUTO_KEY = "mtgv.autoSignIn";               // false: don't sign back in by itself (on this device)
 const BACK_KEY = "mtgv.returnTo";                 // (this tab only) where you were before a quiet sign-in: {hash, y, at}
 const LINK_KEY = "mtgv.sync";                     // {on, fileId, last}
@@ -33,7 +32,7 @@ const newState = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b 
 // name or email: "openid"); the sign-in page keeps it. silent: Google comes straight back, signed in or not, showing
 // nothing (prompt=none), told which account to use (in case you're signed in to more than one)
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
-const NONCE_KEY = "cardvault.v2.gdriveNonce", ACCOUNT_KEY = "cardvault.v2.gdriveAccount";
+const NONCE_KEY = "mtgv.gdriveNonce", ACCOUNT_KEY = "mtgv.gdriveAccount";
 const authUrl = (state, silent) => {
   const params = new URLSearchParams({client_id: CLIENT_ID, redirect_uri: new URL(SIGN_IN_PAGE, location.href).href,
     response_type: "token", scope: DRIVE_SCOPE, include_granted_scopes: "true", state});
@@ -56,6 +55,8 @@ const authUrl = (state, silent) => {
 let status = {state: read(LINK_KEY, {}).on ? "on" : "off", last: read(LINK_KEY, {}).last || null, error: null};
 const subs = new Set();
 const setStatus = s => { status = Object.assign({}, status, s); subs.forEach(f => f()); };
+// (the address Google is sent to, for checking it comes back to MTG Vault's own page)
+export const signInAddress = () => authUrl("check", true);
 export function useSync() {
   const [, force] = useState(0);
   useEffect(() => { const f = () => force(v => v + 1); subs.add(f); return () => subs.delete(f); }, []);
@@ -69,9 +70,9 @@ export function signIn() {
   try { localStorage.setItem(STATE_KEY, state); } catch (e) { /* (sign-in can't finish) */ }
   const url = authUrl(state, false);
   keep(LINK_KEY, Object.assign(read(LINK_KEY, {}), {on: true}));
-  const win = window.open(url, "cardvault-google", "popup,width=480,height=680");
+  const win = window.open(url, "mtgvault-google", "popup,width=480,height=680");
   if (!win) {   // (no separate window allowed: sign in in this one; the sign-in page comes back here)
-    try { localStorage.setItem(PENDING_KEY, "resume"); localStorage.setItem(RETURN_KEY, RETURN_TO); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(PENDING_KEY, "resume"); } catch (e) { /* ignore */ }
     location.assign(url);
     return Promise.resolve(false);
   }
@@ -93,7 +94,7 @@ export function signIn() {
     };
     const onStore = e => { if (e.key === TOKEN_KEY && fresh()) finish(true); };
     addEventListener("storage", onStore);
-    try { ch = new BroadcastChannel("cardvault-google"); ch.onmessage = e => { if (e.data && e.data.ok && fresh()) finish(true); else if (e.data && e.data.error) finish(false); }; } catch (e) { /* (the storage event covers it) */ }
+    try { ch = new BroadcastChannel("mtgvault-google"); ch.onmessage = e => { if (e.data && e.data.ok && fresh()) finish(true); else if (e.data && e.data.error) finish(false); }; } catch (e) { /* (the storage event covers it) */ }
     const poll = setInterval(() => { if (fresh()) finish(true); }, 600);
     const giveUp = setTimeout(() => finish(fresh()), 5 * 60000);
   });
@@ -315,7 +316,6 @@ function goQuietly() {
     localStorage.setItem(STATE_KEY, state);
     localStorage.setItem(SILENT_KEY, JSON.stringify({at: Date.now(), failedAt: +s.failedAt || 0, state}));
     localStorage.setItem(PENDING_KEY, "silent");
-    localStorage.setItem(RETURN_KEY, RETURN_TO);
     sessionStorage.setItem(BACK_KEY, JSON.stringify({hash: location.hash, y: Math.round(scrollY || 0), at: Date.now()}));
   } catch (e) { return false; }   // (storage off: the sign-in couldn't be kept anyway)
   // (nothing can be tapped on the way out)
@@ -327,7 +327,7 @@ function goQuietly() {
   // (Google hasn't answered in 8 seconds: carry on here)
   setTimeout(() => {
     try { window.stop(); } catch (e) { /* ignore */ }
-    try { localStorage.removeItem(PENDING_KEY); localStorage.removeItem(RETURN_KEY); sessionStorage.removeItem(BACK_KEY); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(PENDING_KEY); sessionStorage.removeItem(BACK_KEY); } catch (e) { /* ignore */ }
     cover.remove();
     syncNow();
   }, 8000);
@@ -353,7 +353,7 @@ let backTo = null;
     if (since(s.failedAt) > since(s.at)) keep(SILENT_KEY, Object.assign(s, {failedAt: Date.now()}));
   }
   try {
-    if (pending) { localStorage.removeItem(PENDING_KEY); localStorage.removeItem(RETURN_KEY); }
+    if (pending) localStorage.removeItem(PENDING_KEY);
     backTo = JSON.parse(sessionStorage.getItem(BACK_KEY) || "null");
     sessionStorage.removeItem(BACK_KEY);
   } catch (e) { backTo = null; }

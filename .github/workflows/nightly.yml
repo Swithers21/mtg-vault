@@ -91,7 +91,7 @@ jobs:
 
       - name: Put the website together
         run: |
-          for f in index.html app.css sw.js manifest.webmanifest; do cp "$f" _site/; done
+          for f in index.html app.css sw.js manifest.webmanifest oauth.html; do cp "$f" _site/; done
           cp -r js vendor fonts icons _site/
           ls -la _site _site/data
 
